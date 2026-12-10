@@ -182,16 +182,80 @@ test('the skip link moves to the content of the current page', async ({page}) =>
   await expect(page.locator('#view-quiz')).toBeVisible();
 });
 
-test('Ask and Keywords explain what they need before the PDF is loaded', async ({page}) => {
+test('Ask answers from the built-in lessons, with citations, when no PDF is loaded', async ({page}) => {
   await page.goto('/#ask');
-  await expect(page.locator('#ask-form')).toBeHidden();
-  const chooser = page.waitForEvent('filechooser');
-  await page.locator('#ask-result').getByRole('button', {name: 'Choose syllabus PDF'}).click();
-  await chooser;
+  await page.fill('#ask-input', 'What is the difference between data drift and concept drift?');
+  await page.getByRole('button', {name: 'Search'}).click();
+  await expect(page.locator('.passage h3').first()).toContainText('§6.1.7');
+  await expect(page.locator('.passage mark').first()).toBeVisible();
   await axe(page);
+  await page.getByRole('link', {name: 'Open the lesson →'}).first().click();
+  await expect(page.locator('#lesson h2')).toHaveText('Drift testing');
+  await page.goto('/#ask');
+  await page.fill('#ask-input', 'What is the capital of France?');
+  await page.getByRole('button', {name: 'Search'}).click();
+  await expect(page.getByRole('heading', {name: 'Not covered by the syllabus'})).toBeVisible();
+});
+
+test('keywords are built in and searchable', async ({page}) => {
   await page.goto('/#glossary');
-  await expect(page.locator('#glossary-area').getByRole('button', {name: 'Choose syllabus PDF'})).toBeVisible();
+  await expect(page.locator('ul.glossary')).toHaveCount(7);
   await axe(page);
+  await page.fill('#glossary-filter', 'RAG');
+  await expect(page.locator('#glossary-area')).toContainText('retrieval-augmented generation');
+  await page.fill('#glossary-filter', 'zzzz');
+  await expect(page.locator('#glossary-count')).toContainText('No keyword matches');
+});
+
+test('progress can be backed up and restored in another browser', async ({page, browser}) => {
+  await page.goto('/#learn/AI-1.1.1');
+  await page.getByRole('button', {name: /Mark as learned/}).click();
+  await page.goto('/#progress');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', {name: 'Download backup'}).click();
+  const file = await (await download).path();
+  const context = await browser.newContext();
+  const other = await context.newPage();
+  await other.goto('/#progress');
+  await other.setInputFiles('#backup-file', {name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{"app":"other"}')});
+  await expect(other.locator('#backup-status')).toContainText('not a CT-AI Quest backup');
+  await other.setInputFiles('#backup-file', file);
+  await expect(other.locator('#backup-status')).toContainText('20 XP');
+  await other.reload();
+  await expect(other.locator('#player .stat').first()).toContainText('20XP');
+  await context.close();
+});
+
+test('the site works offline after the first visit', async ({page, context}) => {
+  await page.goto('/');
+  await page.waitForFunction(() => navigator.serviceWorker.controller);
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole('heading', {level: 1, name: 'Level up for the AI Testing exam'})).toBeVisible();
+  await page.goto('/#learn/AI-6.1.7');
+  await expect(page.locator('#lesson h2')).toHaveText('Drift testing');
+  await context.setOffline(false);
+  errors.length = 0; // the AI availability check cannot reach the network; that is expected here
+});
+
+test('the footer mentions AI explanations only when they are available', async ({page}) => {
+  await page.route('**/api/explain', route => route.fulfill({json: {available: false}}));
+  await page.goto('/');
+  await expect(page.locator('#ai-note')).toBeHidden();
+  await page.unroute('**/api/explain');
+  await page.reload();
+  await expect(page.locator('#ai-note')).toBeVisible();
+});
+
+test('the syllabus PDF is remembered, and can be removed', async ({page}) => {
+  await page.goto('/');
+  await loadSyllabus(page);
+  await page.reload();
+  await expect(page.locator('.syllabus-bar')).toHaveAttribute('data-state', 'loaded', {timeout: 30_000});
+  await page.getByRole('button', {name: 'Remove PDF'}).click();
+  await expect(page.locator('#syllabus-load')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('#syllabus-load')).toBeVisible();
 });
 
 test('layout: home cards line up, every section is reachable and nothing overflows', async ({page, isMobile}) => {
