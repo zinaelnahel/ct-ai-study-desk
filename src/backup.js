@@ -25,6 +25,7 @@ function sanitize(raw) {
       .map(({percent: value, correct, total, passed, at}) => ({percent: value, correct, total, passed: passed === true, at})),
     trainer: amount(raw.trainer),
     syllabusLoaded: raw.syllabusLoaded === true,
+    officialDone: raw.officialDone === true,
     rewarded: Object.fromEntries(entries(raw.rewarded).filter(([, value]) => value === true)),
   };
 }
@@ -54,6 +55,7 @@ export function mergeProgress(current, incoming) {
     xp: Math.max(current.xp, incoming.xp, earned),
     trainer: Math.max(current.trainer, incoming.trainer),
     syllabusLoaded: Boolean(current.syllabusLoaded || incoming.syllabusLoaded),
+    officialDone: Boolean(current.officialDone || incoming.officialDone),
     rewarded: {...current.rewarded, ...incoming.rewarded},
   };
 }

@@ -102,7 +102,7 @@ test('originality guard: lessons and questions are written in our own words', ()
     }
   };
   for (const lesson of lessons) [lesson.plain, ...lesson.points, lesson.example, lesson.remember].forEach(text => check(lesson.lo, text));
-  for (const question of questions) [question.stem, ...question.options, question.why].forEach(text => check(question.id, text));
+  for (const question of questions) [question.stem, ...question.options, question.why, ...(question.list ?? []), ...(question.match ?? []).flat()].forEach(text => check(question.id, text));
   for (const item of glossary) check(item.term, item.definition);
   assert.deepEqual(copied, []);
 });

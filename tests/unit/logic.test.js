@@ -5,8 +5,9 @@ import {tokenize, stem, createIndex, search} from '../../src/retrieval.js';
 import {answerQuestion, citationLabel, keySentences} from '../../src/answer.js';
 import {normalizeForMatch, joinLines, cleanLines} from '../../src/syllabus.js';
 import {confusionMetrics, trainPerceptron, LOGIC_GATES, predict, seededRandom, randomMatrix} from '../../src/trainers.js';
-import {allocate, buildExam, score, shuffleOptions, CHAPTER_MINUTES, chapterOf} from '../../src/exam.js';
-import {questions} from '../../content/index.js';
+import {buildExam, score, shuffleOptions, chapterOf, isMulti, isComplete, isCorrect, answerText, readiness, BLUEPRINT, QUESTIONS, MAX_POINTS, CHOOSE_TWO} from '../../src/exam.js';
+import {lessons, questions} from '../../content/index.js';
+import {emptyProgress} from '../../src/game.js';
 
 const chunks = [
   {id: '6.1.7#1', section: '6.1.7', title: 'Drift Testing', chapter: '6', examinable: true, pages: [60, 60], text: 'Data drift occurs when the statistical properties of the operational input data change over time. Concept drift occurs when the relationship between input and correct output changes.'},
@@ -92,16 +93,45 @@ test('a perceptron learns AND and OR but not XOR', () => {
   assert.equal(trainPerceptron(LOGIC_GATES.XOR).converged, false);
 });
 
-test('practice exam: 40 questions, weighted by teaching minutes, every chapter present', () => {
-  const counts = allocate(40, CHAPTER_MINUTES);
-  assert.equal(Object.values(counts).reduce((a, b) => a + b, 0), 40);
-  for (const value of Object.values(counts)) assert.ok(value >= 1);
-  assert.ok(counts[3] > counts[2] && counts[3] > counts[7]);
-  const exam = buildExam(questions, {seed: 42});
-  assert.equal(exam.length, 40);
-  assert.equal(new Set(exam.map(question => question.id)).size, 40);
-  for (const [chapter, count] of Object.entries(counts)) assert.equal(exam.filter(question => chapterOf(question) === chapter).length, count);
-  assert.deepEqual(buildExam(questions, {seed: 42}).map(question => question.id), exam.map(question => question.id));
+test('practice exam matches the official format', () => {
+  assert.equal(Object.values(BLUEPRINT).reduce((a, b) => a + b, 0), QUESTIONS);
+  for (let seed = 1; seed <= 300; seed++) {
+    const exam = buildExam(questions, {seed: seed * 7919});
+    assert.equal(exam.length, QUESTIONS);
+    assert.equal(new Set(exam.map(question => question.lo)).size, QUESTIONS, 'one question per objective');
+    for (const [chapter, count] of Object.entries(BLUEPRINT)) assert.equal(exam.filter(question => chapterOf(question) === chapter).length, count);
+    assert.equal(exam.filter(question => question.k3).length, 4);
+    assert.equal(exam.filter(isMulti).filter(question => !question.k3).length, CHOOSE_TWO);
+    assert.equal(score(exam, []).maxPoints, MAX_POINTS);
+  }
+  const ids = seed => buildExam(questions, {seed}).map(question => question.id);
+  assert.deepEqual(ids(42), ids(42));
+});
+
+test('every question can appear in an exam', () => {
+  const seen = new Set();
+  for (let seed = 1; seed <= 3000; seed++) for (const question of buildExam(questions, {seed: seed * 104729})) seen.add(question.id);
+  const never = questions.filter(question => !seen.has(question.id) && !(question.k3 && isMulti(question))).map(question => question.id);
+  assert.deepEqual(never, []);
+});
+
+test('"choose TWO" needs both right options and nothing else', () => {
+  const question = {options: ['a', 'b', 'c', 'd', 'e'], answer: [1, 3]};
+  assert.equal(isCorrect(question, [3, 1]), true);
+  for (const wrong of [[1], [1, 2], [1, 2, 3], [], 1, undefined]) assert.equal(isCorrect(question, wrong), false);
+  assert.equal(isComplete(question, [0, 2]), true);
+  assert.equal(isComplete(question, [0]), false);
+  assert.equal(answerText(question), 'b; d');
+});
+
+test('readiness counts only exams in the official format', () => {
+  const none = readiness(emptyProgress(), lessons, questions);
+  assert.equal(none.done, 0);
+  const good = {percent: 85, correct: 37, total: 44, passed: true, at: 1};
+  const full = {...emptyProgress(), officialDone: true, learned: Object.fromEntries(lessons.map(lesson => [lesson.lo, true])), answers: Object.fromEntries(questions.map(question => [question.id, {everCorrect: true}])), exams: [good, good, good]};
+  assert.equal(readiness(full, lessons, questions).ready, true);
+  assert.equal(readiness({...full, exams: [good, good, {...good, total: 40}]}, lessons, questions).ready, false);
+  assert.equal(readiness({...full, exams: [good, good, good, {...good, percent: 70}]}, lessons, questions).ready, false);
 });
 
 test('shuffled options keep the same correct answer and leave the question bank untouched', () => {
@@ -109,7 +139,7 @@ test('shuffled options keep the same correct answer and leave the question bank 
   const random = seededRandom(99);
   for (const question of questions) {
     const shuffled = shuffleOptions(question, random);
-    assert.equal(shuffled.options[shuffled.answer], question.options[question.answer], question.id);
+    assert.deepEqual(answerText(shuffled).split('; ').sort(), answerText(question).split('; ').sort(), question.id);
     assert.deepEqual([...shuffled.options].sort(), [...question.options].sort());
   }
   assert.equal(JSON.stringify(questions), before);

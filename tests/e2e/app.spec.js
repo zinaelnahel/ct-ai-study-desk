@@ -93,6 +93,11 @@ test('a quiz gives feedback with a syllabus citation and records progress', asyn
   await page.selectOption('#quiz-chapter', '3');
   await page.getByRole('button', {name: 'Start'}).click();
   await page.locator('.option').first().click();
+  const check = page.getByRole('button', {name: 'Check answer'});
+  if (await check.count()) {
+    await page.locator('.option').nth(1).click();
+    await check.click();
+  }
   await expect(page.locator('.feedback .verdict')).toBeVisible();
   await expect(page.locator('.feedback .cite')).toContainText(/§3\./);
   await axe(page);
@@ -109,7 +114,16 @@ test('practice exam: 40 questions, results by chapter, review with citations', a
   await page.locator('.option').first().click();
   await page.locator('.exam-grid button').last().click();
   await page.getByRole('button', {name: 'Submit exam'}).click();
-  await expect(page.locator('.result')).toContainText('/ 40');
+  await expect(page.locator('#submit-dialog')).toContainText('unanswered');
+  await axe(page);
+  await page.getByRole('button', {name: 'Go to the first one'}).click();
+  await expect(page.locator('#exam-area .counter')).toContainText('Question');
+  await page.locator('.exam-grid button').last().click();
+  await page.getByRole('button', {name: 'Submit exam'}).click();
+  await page.getByRole('button', {name: 'Submit anyway'}).click();
+  await expect(page.locator('.result')).toContainText('/ 44 points');
+  await expect(page.getByRole('heading', {name: '🎯 Study these next'})).toBeVisible();
+  await axe(page);
   await expect(page.locator('details.card')).toHaveCount(40);
   await expect(page.locator('.timer')).toHaveCount(0);
 });
@@ -119,6 +133,7 @@ test('the exam counter is live, one toast announces the XP, and the running exam
   await page.getByRole('button', {name: 'Start a practice exam'}).click();
   for (let index = 0; index < 40; index++) {
     await page.locator('.option').nth(1).click();
+    if (/TWO/.test(await page.locator('legend').textContent())) await page.locator('.option').nth(0).click();
     await expect(page.locator('#exam-area .counter')).toContainText(`· ${index + 1} answered`);
     if (index === 5) {
       const stem = await page.locator('legend').textContent();
@@ -140,6 +155,57 @@ test('the exam counter is live, one toast announces the XP, and the running exam
   await expect(page.locator('.toast .xp')).toHaveCount(1);
   await page.reload();
   await expect(page.getByRole('button', {name: 'Start a practice exam'})).toBeVisible();
+});
+
+test('the exam is submitted when time runs out', async ({page}) => {
+  await page.clock.install();
+  await page.goto('/#exam');
+  await page.getByLabel(/Give me 75 minutes/).check();
+  await page.getByRole('button', {name: 'Start a practice exam'}).click();
+  await expect(page.locator('.timer')).toContainText(/7[45]:/);
+  await page.clock.fastForward(74 * 60_000);
+  await expect(page.locator('.timer')).toBeVisible();
+  await page.clock.fastForward(61_000);
+  await expect(page.locator('.result')).toContainText('0 / 44 points');
+});
+
+test('the readiness checklist is shown and the official sample exam can be ticked off', async ({page}) => {
+  await page.goto('/');
+  await expect(page.locator('#readiness')).toContainText('0 of 4 goals');
+  await page.getByRole('button', {name: 'I passed it'}).click();
+  await expect(page.locator('#readiness')).toContainText('1 of 4 goals');
+  await page.reload();
+  await expect(page.locator('#readiness')).toContainText('1 of 4 goals');
+});
+
+test('"choose TWO" and matching questions work in the quiz', async ({page}) => {
+  await page.goto('/#learn/AI-4.1.1');
+  await page.getByRole('button', {name: '⚡ Practise AI-4.1.1'}).click();
+  for (let round = 0; round < 3; round++) {
+    const check = page.getByRole('button', {name: 'Check answer'});
+    if (await check.count()) {
+      await expect(check).toBeDisabled();
+      await page.getByText('Its behaviour changes while it is in use.').click();
+      await page.getByText('Fixed expected results can become outdated.').click();
+      await expect(page.locator('.option input:disabled')).toHaveCount(3);
+      await check.click();
+      await expect(page.locator('.verdict')).toContainText('Correct');
+      await axe(page);
+    } else {
+      await page.locator('.option').first().click();
+    }
+    await page.getByRole('button', {name: /Next question|Finish/}).click();
+  }
+  await page.goto('/#learn/AI-3.1.1');
+  await page.getByRole('button', {name: '⚡ Practise AI-3.1.1'}).click();
+  for (let round = 0; round < 4; round++) {
+    if (await page.locator('.match').count()) {
+      await expect(page.locator('.match li')).toHaveCount(6);
+      await axe(page);
+    }
+    await page.locator('.option').first().click();
+    await page.getByRole('button', {name: /Next question|Finish/}).click();
+  }
 });
 
 test('resetting progress asks first', async ({page}) => {
