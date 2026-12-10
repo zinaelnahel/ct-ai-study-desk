@@ -8,6 +8,7 @@ import {parseSyllabus, parseTraceability, parseTableOfContents, checkEdition, qu
 import {createIndex, search} from '../../src/retrieval.js';
 import {answerQuestion} from '../../src/answer.js';
 import {lessons, questions} from '../../content/index.js';
+import {glossary} from '../../content/glossary.js';
 
 const pages = await loadSyllabusPages();
 const syllabus = parseSyllabus(pages);
@@ -102,6 +103,7 @@ test('originality guard: lessons and questions are written in our own words', ()
   };
   for (const lesson of lessons) [lesson.plain, ...lesson.points, lesson.example, lesson.remember].forEach(text => check(lesson.lo, text));
   for (const question of questions) [question.stem, ...question.options, question.why].forEach(text => check(question.id, text));
+  for (const item of glossary) check(item.term, item.definition);
   assert.deepEqual(copied, []);
 });
 

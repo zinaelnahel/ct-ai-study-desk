@@ -7,6 +7,8 @@
   <meta name="description" content="A free, playful way to prepare for the ISTQB Certified Tester AI Testing (CT-AI) v2.0 exam: bite-size lessons, XP, badges, cited quizzes, a practice exam and a syllabus search that always cites section and page.">
   <meta name="theme-color" content="#4c1d95">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="img/icon-192.png">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.js"></script>
 </head>
@@ -35,11 +37,12 @@
     <div class="content">
       <section class="syllabus-bar" aria-labelledby="syllabus-heading">
         <h2 id="syllabus-heading" class="sr-only">Official syllabus</h2>
-        <p id="syllabus-status" role="status"><span aria-hidden="true">📜</span> <span class="wide">Lessons, quizzes and the exam work right away. </span>Load your copy of the official PDF to search the syllabus<span class="wide">, see the original page for every citation, and earn the Citation checker badge</span>.</p>
+        <p id="syllabus-status" role="status"><span aria-hidden="true">📜</span> Everything works right away.<span class="wide"> Optional: add your copy of the official syllabus PDF to see the original page behind every citation.</span></p>
         <div class="syllabus-actions">
-          <label class="button small" for="syllabus-file">Load syllabus PDF</label>
+          <label class="button small" for="syllabus-file" id="syllabus-load">Add syllabus PDF</label>
           <input id="syllabus-file" type="file" accept="application/pdf" class="sr-only">
-          <a class="link" href="https://istqb.org/certifications/certified-tester-ai-testing-ct-ai/" target="_blank" rel="noopener">Free from ISTQB ↗</a>
+          <a class="link" id="syllabus-get" href="https://istqb.org/?sdm_process_download=1&amp;download_id=9558" target="_blank" rel="noopener">Get it free from ISTQB ↗</a>
+          <button type="button" class="linkish" id="syllabus-forget" hidden>Remove PDF</button>
         </div>
       </section>
 
@@ -79,7 +82,7 @@
             <h1 id="exam-heading">Practice exam</h1>
           </header>
           <div id="exam-intro" class="card exam-intro">
-            <p>40 questions spread across chapters in proportion to the syllabus teaching time, with results at the end. The real exam also has 40 questions (44 points, pass mark 29) and lasts 60 minutes. This is practice only: for the official sample exam, see istqb.org.</p>
+            <p>40 questions spread across chapters in proportion to the syllabus teaching time, with results at the end. The real exam also has 40 questions (44 points, pass mark 29) and lasts 60 minutes. This is practice only: for official questions, get the <a href="https://istqb.org/certifications/certified-tester-ai-testing-ct-ai/" target="_blank" rel="noopener">sample exam from ISTQB</a>.</p>
             <button type="button" class="button big" id="exam-start">Start a practice exam</button>
           </div>
           <div id="exam-area"></div>
@@ -87,7 +90,7 @@
 
         <section id="view-ask" class="view" aria-labelledby="ask-heading" hidden>
           <header class="view-head">
-            <p class="eyebrow">Answers only from the syllabus, always with section and page</p>
+            <p class="eyebrow">Cited answers, always with section and page</p>
             <h1 id="ask-heading">Ask the syllabus</h1>
           </header>
           <form id="ask-form" class="card ask">
@@ -103,9 +106,14 @@
 
         <section id="view-glossary" class="view" aria-labelledby="glossary-heading" hidden>
           <header class="view-head">
-            <p class="eyebrow">Read from your syllabus PDF</p>
+            <p class="eyebrow">Plain-language definitions</p>
             <h1 id="glossary-heading">Keywords and abbreviations</h1>
           </header>
+          <div class="card">
+            <label for="glossary-filter"><strong>Find a keyword</strong></label>
+            <div class="row"><input id="glossary-filter" type="search" placeholder="e.g. drift, oracle, RAG" autocomplete="off"></div>
+            <p class="notice" id="glossary-count" role="status"></p>
+          </div>
           <div id="glossary-area"></div>
         </section>
 
@@ -115,13 +123,26 @@
             <h1 id="progress-heading">Trophies and progress</h1>
           </header>
           <div id="progress-area"></div>
+          <section class="card" aria-labelledby="data-heading">
+            <h2 id="data-heading">💾 Keep or move your progress</h2>
+            <p>Progress is saved in this browser. Download a backup to keep it safe, or restore it on another device. Restoring adds to what is already here.</p>
+            <div class="lesson-actions">
+              <button type="button" class="button" id="backup-save">Download backup</button>
+              <button type="button" class="button ghost" id="backup-load">Restore backup</button>
+              <input id="backup-file" type="file" accept="application/json,.json" aria-label="Backup file" hidden>
+            </div>
+            <p id="backup-status" class="notice" role="status"></p>
+            <h2>📱 Use it like an app</h2>
+            <p>Add CT-AI Quest to your home screen to study offline. On iPhone: Share, then “Add to Home Screen”. On Android or a computer: use your browser's install option.</p>
+            <button type="button" class="button" id="install-app" hidden>Install CT-AI Quest</button>
+          </section>
           <button type="button" class="button ghost" id="progress-reset">Reset progress</button>
         </section>
       </main>
 
       <footer class="foot">
         <p>Independent study aid, not affiliated with or endorsed by ISTQB®. The lessons and questions are original. Citations refer to the <cite>ISTQB® Certified Tester AI Testing (CT-AI) Syllabus v2.0</cite> (2026), © International Software Testing Qualifications Board, which is the source and copyright owner. Short quotations are used with acknowledgement. The syllabus is not hosted here: your PDF is read in your browser and never uploaded.</p>
-        <p>Optional AI explanations send only the question and the few matching passages to OpenAI, and are shown only if every quote checks out. <a href="https://github.com/zinaelnahel/ct-ai-study-desk">Source code and tests</a>.</p>
+        <p><span id="ai-note" hidden>Optional AI explanations send only the question and the few matching passages to OpenAI, and are shown only if every quote checks out. </span><a href="https://github.com/zinaelnahel/ct-ai-study-desk">Source code and tests</a>.</p>
       </footer>
     </div>
   </div>

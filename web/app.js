@@ -1,12 +1,16 @@
 // CT-AI Quest – browser app. No framework; ES modules loaded directly.
 import {lessons, questions, allChapters} from './content/index.js';
 import {parseSyllabus, quoteIsOnPage, pageText, normalizeForMatch, EXPECTED} from './src/syllabus.js';
+import {glossary} from './content/glossary.js';
+import {createStudyIndex} from './src/study-index.js';
+import {createBackup, parseBackup, mergeProgress} from './src/backup.js';
+import {rememberPdf, recallPdf, forgetPdf} from './src/pdf-store.js';
 import {extractPages} from './src/pdf-text.js';
 import {createIndex} from './src/retrieval.js';
 import {answerQuestion, toSource, validateExplanation} from './src/answer.js';
 import {confusionMetrics, randomMatrix, LOGIC_GATES, trainPerceptron, predict, seededRandom} from './src/trainers.js';
 import {buildExam, score, chapterOf, PASS_MARK, shuffle, shuffleOptions} from './src/exam.js';
-import {XP, DAILY_GOAL, RANKS, emptyProgress, normalizeProgress, award, rankFor, streak, todayXp, chapterStats, badges, stars} from './src/game.js';
+import {XP, DAILY_GOAL, RANKS, emptyProgress, normalizeProgress, award, rankFor, streak, todayXp, chapterStats, badges, stars, dayKey} from './src/game.js';
 
 const CHAPTER_TITLES = {
   1: 'Introduction to AI',
@@ -21,9 +25,8 @@ const CHAPTER_EMOJI = {1: '🤖', 2: '💎', 3: '⚙️', 4: '🧭', 5: '🗂️
 const STORE_KEY = 'ctai-quest-v2';
 const EXAM_KEY = 'ctai-quest-exam-v1';
 const OLD_STORE_KEY = 'ctai-study-desk-v1';
-const ISTQB_URL = 'https://istqb.org/certifications/certified-tester-ai-testing-ct-ai/';
 const SAMPLE_QUESTIONS = ['What is a metamorphic relation?', 'Data drift vs concept drift', 'How does RAG differ from fine-tuning?', 'What is shadow testing?', 'Explain 3.3.1'];
-const state = {syllabus: null, index: null, explainAvailable: false, currentLesson: lessons[0].lo};
+const state = {syllabus: null, index: createStudyIndex(lessons, glossary), explainAvailable: false, currentLesson: lessons[0].lo};
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------- DOM helpers ----------
@@ -201,7 +204,7 @@ function route() {
   }
   if (current === 'glossary') renderGlossary();
   if (current === 'progress') renderProgress();
-  if (current === 'ask') renderAsk();
+  if (current === 'ask') renderChips();
   arrive(current, arg);
 }
 
@@ -269,7 +272,7 @@ function citationBlock(cite) {
     block.append(' ', el('span', {class: `badge ${check.ok ? 'ok' : 'fail'}`, text: check.ok ? 'Verified in your PDF' : 'Not found in your PDF'}),
       ' ', el('button', {type: 'button', class: 'linkish', onclick: () => showPage(cite.page, cite.quote, label)}, 'Show the page'));
   } else {
-    block.append(' ', el('span', {class: 'notice', text: '(load the syllabus PDF to see the original page)'}));
+    block.append(' ', el('span', {class: 'notice', text: '(add the syllabus PDF to see the original page)'}));
   }
   return block;
 }
@@ -469,27 +472,7 @@ async function checkExplainService() {
   } catch {
     state.explainAvailable = false;
   }
-}
-
-// What "Ask" and "Keywords" show until the PDF is loaded.
-function lockedCard(title, text) {
-  return el('div', {class: 'card locked'},
-    el('h2', {text: `🔒 ${title}`}),
-    el('p', {text}),
-    el('div', {class: 'lesson-actions'},
-      el('button', {type: 'button', class: 'button', onclick: () => $('syllabus-file').click()}, 'Choose syllabus PDF'),
-      el('a', {class: 'link', href: ISTQB_URL, target: '_blank', rel: 'noopener'}, 'Free from ISTQB ↗')));
-}
-
-function renderAsk() {
-  const locked = !state.index;
-  $('ask-form').hidden = locked;
-  if (locked) {
-    fill($('ask-result'), lockedCard('Load the syllabus to ask questions', 'Answers come only from your copy of the official PDF. It is read in your browser and never uploaded.'));
-    return;
-  }
-  if ($('ask-result').querySelector('.locked')) fill($('ask-result'));
-  renderChips();
+  $('ai-note').hidden = !state.explainAvailable;
 }
 
 function renderChips() {
@@ -535,22 +518,29 @@ async function explain(question, passages, target, button) {
   }
 }
 
+// A result from the built-in lessons: the explanation, the points that match best, and a link to the lesson.
+function lessonPassage({chunk, citation, highlights}, question) {
+  const asked = question.toLowerCase();
+  const best = [...chunk.lesson.points, ...chunk.terms].filter(point => (chunk.terms.includes(point) && asked.includes(point.split(/:| \(/)[0].toLowerCase())) || highlights.some(text => text.includes(point.replace(/[.!?]$/, '')) || point.includes(text.replace(/[.!?]$/, ''))));
+  return el('article', {class: 'card passage'},
+    el('h3', {text: citation}),
+    markSentences(chunk.lesson.plain, highlights),
+    best.length ? el('ul', {}, ...best.map(point => el('li', {}, el('mark', {text: point})))) : null,
+    el('p', {}, el('a', {href: `#learn/${chunk.id}`}, 'Open the lesson →')));
+}
+
 function renderAnswer(question) {
   const target = $('ask-result');
-  if (!state.index) {
-    renderAsk();
-    return;
-  }
   const result = answerQuestion(state.index, question);
   if (result.status === 'abstained') {
     fill(target, el('div', {class: 'card'},
       el('h2', {text: 'Not covered by the syllabus'}),
-      el('p', {text: result.reason === 'empty' ? 'Type a question first.' : '🦉 I could not find this in the CT-AI syllabus, so I won\'t guess. Try different words or a section number like 6.1.5.'}),
+      el('p', {text: result.reason === 'empty' ? 'Type a question first.' : '🦉 I could not find this in the CT-AI material, so I won\'t guess. Try different words or a section number like 6.1.5.'}),
       result.nearest?.length ? el('p', {class: 'notice', text: `Closest sections: ${result.nearest.map(chunk => `§${chunk.section} ${chunk.title}`).join('; ')}`}) : null));
     return;
   }
   const explainSlot = el('div');
-  const passages = result.passages.map(passage => el('article', {class: 'card passage'},
+  const passages = result.passages.map(passage => passage.chunk.lesson ? lessonPassage(passage, question) : el('article', {class: 'card passage'},
     el('h3', {text: passage.citation}),
     markSentences(passage.chunk.text, passage.highlights),
     el('button', {type: 'button', class: 'linkish', onclick: () => showPage(passage.chunk.pages[0], passage.highlights[0], passage.citation)}, 'Show the page')));
@@ -771,13 +761,22 @@ function startExam(saved = null) {
 // ---------- Keywords ----------
 function renderGlossary() {
   const area = $('glossary-area');
-  if (!state.syllabus) {
-    fill(area, lockedCard('Load the syllabus to see keywords', 'The chapter keywords and abbreviations are listed from your copy of the official PDF. It is read in your browser and never uploaded.'));
-    return;
-  }
+  const query = $('glossary-filter').value.trim().toLowerCase();
+  const found = glossary.filter(item => [item.term, item.short ?? '', item.definition].some(text => text.toLowerCase().includes(query)));
+  $('glossary-count').textContent = found.length ? `${found.length} of ${glossary.length} keywords` : 'No keyword matches. Try a shorter word.';
+  fill(area, ...allChapters.map(({chapter}) => {
+    const items = found.filter(item => item.chapter === chapter).sort((a, b) => a.term.localeCompare(b.term));
+    return items.length ? el('section', {class: 'card', 'data-ch': chapter},
+      el('h2', {text: `${CHAPTER_EMOJI[chapter]} Chapter ${chapter}: ${CHAPTER_TITLES[chapter]}`}),
+      el('ul', {class: 'glossary'}, ...items.map(item => el('li', {},
+        el('a', {href: `#learn/${item.lo}`}, `${item.term}${item.short ? ` (${item.short})` : ''}`),
+        el('span', {text: item.definition}))))) : null;
+  }));
+  if (!state.syllabus || query) return;
+  // With the PDF loaded, the official keyword list follows.
   const byChapter = {};
   for (const keyword of state.syllabus.keywords) (byChapter[keyword.chapter] ??= []).push(keyword);
-  fill(area, 
+  area.append(
     ...Object.entries(byChapter).map(([chapter, items]) => el('section', {class: 'card', 'data-ch': chapter},
       el('h2', {text: `${CHAPTER_EMOJI[chapter]} Chapter ${chapter}: ${CHAPTER_TITLES[chapter]}`}),
       el('ul', {class: 'keywords'}, ...items.map(item => el('li', {},
@@ -819,7 +818,7 @@ function renderProgress() {
 }
 
 // ---------- Loading the syllabus ----------
-async function loadSyllabus(file) {
+async function loadSyllabus(file, {remembered = false} = {}) {
   const bar = document.querySelector('.syllabus-bar');
   const status = $('syllabus-status');
   bar.dataset.state = 'loading';
@@ -837,13 +836,59 @@ async function loadSyllabus(file) {
     const verified = [...lessons, ...questions].filter(item => quoteIsOnPage(syllabus, item.cite).ok).length;
     bar.dataset.state = 'loaded';
     status.textContent = `✅ Syllabus ${EXPECTED.version} loaded: ${syllabus.sections.length} sections, ${syllabus.objectives.filter(item => item.kind === 'AI').length} examinable learning objectives. ${verified} of ${lessons.length + questions.length} citations verified against your copy.`;
+    $('syllabus-forget').hidden = false;
+    $('syllabus-load').hidden = true;
+    $('syllabus-get').hidden = true;
+    if (!remembered) rememberPdf(file); // so it does not have to be chosen again next time
     progress.syllabusLoaded = true;
     gain('syllabus', XP.syllabusLoaded, 'Official syllabus loaded');
     route();
   } catch (error) {
+    if (remembered) forgetPdf();
     bar.dataset.state = 'error';
     status.textContent = `⚠️ ${error.message || 'Could not read that PDF.'}`;
   }
+}
+
+// ---------- backup & install ----------
+function setupBackup() {
+  const status = $('backup-status');
+  $('backup-save').addEventListener('click', () => {
+    const url = URL.createObjectURL(new Blob([createBackup(progress)], {type: 'application/json'}));
+    el('a', {href: url, download: `ct-ai-quest-backup-${dayKey()}.json`}).click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    status.textContent = '✅ Backup downloaded.';
+  });
+  $('backup-load').addEventListener('click', () => $('backup-file').click());
+  $('backup-file').addEventListener('change', async event => {
+    const [file] = event.target.files;
+    event.target.value = '';
+    if (!file) return;
+    try {
+      if (file.size > 2_000_000) throw new Error('This is not a CT-AI Quest backup file.');
+      progress = mergeProgress(progress, parseBackup(await file.text()));
+      saveProgress();
+      renderPlayer();
+      renderProgress();
+      status.textContent = `✅ Backup restored. You have ${progress.xp} XP.`;
+    } catch (error) {
+      status.textContent = `⚠️ ${error.message}`;
+    }
+  });
+}
+
+function setupInstall() {
+  let prompt = null;
+  window.addEventListener('beforeinstallprompt', event => {
+    event.preventDefault();
+    prompt = event;
+    $('install-app').hidden = false;
+  });
+  $('install-app').addEventListener('click', () => {
+    prompt?.prompt();
+    $('install-app').hidden = true;
+  });
+  navigator.serviceWorker?.register('sw.js').catch(() => { /* offline mode is optional */ });
 }
 
 // ---------- start ----------
@@ -852,6 +897,13 @@ function start() {
     const [file] = event.target.files;
     if (file) loadSyllabus(file);
   });
+  $('syllabus-forget').addEventListener('click', async () => {
+    await forgetPdf();
+    location.reload(); // back to the built-in content
+  });
+  $('glossary-filter').addEventListener('input', renderGlossary);
+  setupBackup();
+  setupInstall();
   $('ask-form').addEventListener('submit', event => {
     event.preventDefault();
     renderAnswer($('ask-input').value);
@@ -883,6 +935,7 @@ function start() {
   const savedExam = loadSavedExam();
   if (savedExam) startExam(savedExam);
   route();
+  recallPdf().then(file => { if (file && !state.syllabus) loadSyllabus(file, {remembered: true}); });
   checkExplainService();
 }
 

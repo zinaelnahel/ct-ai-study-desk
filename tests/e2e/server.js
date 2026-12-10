@@ -10,7 +10,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const dist = path.join(root, 'dist');
 const vercel = JSON.parse(await readFile(path.join(root, 'vercel.json'), 'utf8'));
 const securityHeaders = Object.fromEntries(vercel.headers[0].headers.map(({key, value}) => [key, value]));
-const TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.txt': 'text/plain', '.json': 'application/json'};
+const TYPES = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain', '.json': 'application/json'};
 
 const fakeModel = async messages => {
   const source = /\[S1\][^\n]*\n([^\n]+)/.exec(messages[1].content)?.[1] ?? '';

@@ -1,0 +1,15 @@
+{
+  "name": "CT-AI Quest – ISTQB AI Testing study app",
+  "short_name": "CT-AI Quest",
+  "description": "Lessons, quizzes and a practice exam for the ISTQB CT-AI v2.0 exam. Works offline.",
+  "start_url": "/#home",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fdf8ef",
+  "theme_color": "#4c1d95",
+  "icons": [
+    {"src": "img/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "img/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

@@ -1,5 +1,6 @@
 // Copies the static site into dist/ for Vercel. No bundling: the browser loads ES modules directly.
-import {cp, mkdir, rm, writeFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {cp, mkdir, readdir, readFile, rm, writeFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 
@@ -19,4 +20,14 @@ for (const [pkg, file] of [['fredoka', 'fredoka-latin-wght-normal.woff2'], ['nun
   await cp(path.join(root, 'node_modules', '@fontsource-variable', pkg, 'files', file), path.join(dist, 'fonts', file));
 }
 await writeFile(path.join(dist, 'robots.txt'), 'User-agent: *\nAllow: /\n');
+
+// Offline support: list every file and stamp the service worker with a hash of their contents.
+const files = (await readdir(dist, {recursive: true, withFileTypes: true}))
+  .filter(entry => entry.isFile() && !['sw.js', 'robots.txt'].includes(entry.name))
+  .map(entry => path.join(entry.parentPath ?? entry.path, entry.name)).sort();
+const hash = createHash('sha256');
+for (const file of files) hash.update(await readFile(file));
+const urls = ['/', ...files.map(file => `/${path.relative(dist, file).split(path.sep).join('/')}`).filter(url => url !== '/index.html')];
+const worker = await readFile(path.join(dist, 'sw.js'), 'utf8');
+await writeFile(path.join(dist, 'sw.js'), worker.replace('__VERSION__', hash.digest('hex').slice(0, 12)).replace('__FILES__', () => JSON.stringify(urls)));
 console.log('Built dist/');
