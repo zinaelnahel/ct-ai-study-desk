@@ -9,7 +9,7 @@ import {extractPages} from './src/pdf-text.js';
 import {createIndex} from './src/retrieval.js';
 import {answerQuestion} from './src/answer.js';
 import {confusionMetrics, randomMatrix, LOGIC_GATES, trainPerceptron, predict, seededRandom} from './src/trainers.js';
-import {buildExam, score, chapterOf, PASS_MARK, shuffle, shuffleOptions} from './src/exam.js';
+import {buildExam, score, chapterOf, isMulti, isComplete, isCorrect, answerText, pointsFor, readiness, PASS_POINTS, MAX_POINTS, shuffle, shuffleOptions} from './src/exam.js';
 import {XP, DAILY_GOAL, RANKS, emptyProgress, normalizeProgress, award, rankFor, streak, todayXp, chapterStats, badges, stars, dayKey} from './src/game.js';
 
 const CHAPTER_TITLES = {
@@ -25,6 +25,8 @@ const CHAPTER_EMOJI = {1: '🤖', 2: '💎', 3: '⚙️', 4: '🧭', 5: '🗂️
 const STORE_KEY = 'ctai-quest-v2';
 const EXAM_KEY = 'ctai-quest-exam-v1';
 const OLD_STORE_KEY = 'ctai-study-desk-v1';
+const OFFICIAL_QUESTIONS = 'https://istqb.org/?sdm_process_download=1&download_id=9561';
+const OFFICIAL_ANSWERS = 'https://istqb.org/?sdm_process_download=1&download_id=9564';
 const SAMPLE_QUESTIONS = ['What is a metamorphic relation?', 'Data drift vs concept drift', 'How does RAG differ from fine-tuning?', 'What is shadow testing?', 'Explain 3.3.1'];
 const state = {syllabus: null, index: createStudyIndex(lessons, glossary), currentLesson: lessons[0].lo};
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -102,7 +104,7 @@ function checkBadges() {
 }
 
 function recordAnswer(question, choice, options) {
-  const correct = choice === question.answer;
+  const correct = isCorrect(question, choice);
   const previous = progress.answers[question.id];
   progress.answers[question.id] = {correct, everCorrect: Boolean(previous?.everCorrect || correct), at: Date.now()};
   saveProgress();
@@ -242,6 +244,7 @@ function renderHome() {
         el('div', {}, el('h2', {text: `Level ${rank.level}`}), el('p', {class: 'notice', text: rank.name}), el('p', {text: rank.next ? `${rank.toNext} XP to ${rank.next.name}` : 'Max level!'}))),
       el('section', {class: 'card', 'aria-label': 'Lessons learned'},
         el('h2', {text: 'Lessons'}), el('p', {class: 'big-number', text: `${learned}/${lessons.length}`}), el('p', {class: 'notice', text: 'learning objectives mastered'}))),
+    readinessCard(),
     el('section', {class: 'card'},
       el('h2', {text: '🗺️ Your quest map'}),
       el('p', {class: 'notice', text: 'Seven chapters. Learn every lesson and master every question to crown a chapter.'}),
@@ -262,15 +265,36 @@ function renderHome() {
       el('p', {}, el('a', {href: '#progress'}, 'See all trophies →'))));
 }
 
+// ---------- exam readiness ----------
+function readinessCard() {
+  const state = readiness(progress, lessons, questions);
+  const links = {lessons: ['#learn', 'Go to lessons'], questions: ['#quiz', 'Go to the quiz'], exams: ['#exam', 'Take a practice exam']};
+  return el('section', {class: 'card', id: 'readiness', 'aria-labelledby': 'readiness-title'},
+    el('h2', {id: 'readiness-title', text: state.ready ? '🎓 You look ready – book your exam!' : '🎓 Are you ready for the real exam?'}),
+    el('p', {class: 'notice', text: `${state.done} of ${state.steps.length} goals reached. They are set well above the pass mark of ${PASS_POINTS} out of ${MAX_POINTS} points, to give you a safety margin.`}),
+    el('ul', {class: 'goals'}, ...state.steps.map(step => el('li', {class: step.done ? 'done' : ''},
+      el('span', {class: 'tick', role: 'img', 'aria-label': step.done ? 'Done' : 'Not done yet', text: step.done ? '✅' : '⬜'}),
+      el('span', {}, step.label, step.status ? el('strong', {text: ` ${step.status}`}) : null, ' ',
+        links[step.id] && !step.done ? el('a', {href: links[step.id][0]}, links[step.id][1]) : null,
+        step.id === 'official' ? [el('a', {href: OFFICIAL_QUESTIONS, target: '_blank', rel: 'noopener'}, 'Questions ↗'), ' · ', el('a', {href: OFFICIAL_ANSWERS, target: '_blank', rel: 'noopener'}, 'Answers ↗'), ' ',
+          el('button', {type: 'button', class: 'linkish', id: 'official-toggle', onclick: () => {
+            progress.officialDone = !progress.officialDone;
+            saveProgress();
+            renderHome();
+            $('official-toggle').focus({preventScroll: true});
+          }}, step.done ? 'Undo' : 'I passed it')] : null)))),
+    state.ready ? el('p', {text: 'No study tool can promise a pass, but you have done the preparation. Read the syllabus once more and get a good night\'s sleep.'}) : null);
+}
+
 // ---------- citations ----------
 function citationBlock(cite) {
   const section = state.syllabus?.sections.find(item => item.id === cite.section);
-  const label = `§${cite.section}${section ? ` ${section.title}` : ''}, p. ${cite.page}`;
-  const block = el('div', {class: 'cite'}, el('strong', {text: '📜 Syllabus: '}), label, el('br'), el('q', {text: cite.quote}));
+  const label = `§${cite.section}${section ? ` ${section.title}` : ''}, ${cite.general ? 'from p.' : 'p.'} ${cite.page}`;
+  const block = el('div', {class: 'cite'}, el('strong', {text: '📜 Syllabus: '}), label, cite.general ? null : [el('br'), el('q', {text: cite.quote})]);
   if (state.syllabus) {
     const check = quoteIsOnPage(state.syllabus, cite);
-    block.append(' ', el('span', {class: `badge ${check.ok ? 'ok' : 'fail'}`, text: check.ok ? 'Verified in your PDF' : 'Not found in your PDF'}),
-      ' ', el('button', {type: 'button', class: 'linkish', onclick: () => showPage(cite.page, cite.quote, label)}, 'Show the page'));
+    if (!cite.general) block.append(' ', el('span', {class: `badge ${check.ok ? 'ok' : 'fail'}`, text: check.ok ? 'Verified in your PDF' : 'Not found in your PDF'}));
+    block.append(' ', el('button', {type: 'button', class: 'linkish', onclick: () => showPage(cite.page, cite.general ? null : cite.quote, label)}, 'Show the page'));
   } else {
     block.append(' ', el('span', {class: 'notice', text: '(add the syllabus PDF to see the original page)'}));
   }
@@ -518,31 +542,50 @@ function focusQuestion(area) {
   legend?.focus();
 }
 
+// `onAnswer` receives an option index, or a list of indexes for a "choose TWO" question.
+// With feedback, the answer is final; without it (exam), it can be changed.
 function questionCard(question, {onAnswer, showFeedback = true, chosen} = {}) {
-  const name = `opt-${question.id}`;
+  const multi = isMulti(question);
+  const picked = new Set([].concat(chosen ?? []));
   const feedback = el('div', {class: 'feedback', 'aria-live': 'polite'});
-  const optionNodes = question.options.map((option, index) => {
-    const input = el('input', {type: 'radio', name, value: String(index), checked: chosen === index});
-    const label = el('label', {class: 'option'}, input, el('span', {class: 'key', 'aria-hidden': 'true', text: 'ABCD'[index]}), el('span', {text: option}));
-    input.addEventListener('change', () => {
-      if (showFeedback) {
-        optionNodes.forEach((node, nodeIndex) => {
-          node.classList.toggle('correct', nodeIndex === question.answer);
-          node.classList.toggle('wrong', nodeIndex === index && index !== question.answer);
-          node.querySelector('input').disabled = true;
-        });
-        const right = index === question.answer;
-        fill(feedback, 
-          el('p', {}, el('span', {class: `verdict ${right ? 'right' : 'wrongv'}`, text: right ? '🎉 Correct! ' : `💡 Not quite – the answer is “${question.options[question.answer]}”. `}), question.why),
-          citationBlock(question.cite));
-      }
-      onAnswer?.(index);
+  const right = [].concat(question.answer);
+  const inputs = question.options.map((option, index) => el('input', {type: multi ? 'checkbox' : 'radio', name: `opt-${question.id}`, value: String(index), checked: picked.has(index)}));
+  const optionNodes = question.options.map((option, index) => el('label', {class: 'option'}, inputs[index], el('span', {class: 'key', 'aria-hidden': 'true', text: 'ABCDE'[index]}), el('span', {text: option})));
+  const value = () => (multi ? [...picked].sort() : [...picked][0]);
+  const limit = () => inputs.forEach((input, index) => { if (multi) input.disabled = picked.size >= right.length && !picked.has(index); });
+  const reveal = () => {
+    const choice = value();
+    const good = isCorrect(question, choice);
+    optionNodes.forEach((node, index) => {
+      node.classList.toggle('correct', right.includes(index));
+      node.classList.toggle('wrong', picked.has(index) && !right.includes(index));
+      inputs[index].disabled = true;
     });
-    return label;
-  });
+    check?.remove();
+    fill(feedback,
+      el('p', {}, el('span', {class: `verdict ${good ? 'right' : 'wrongv'}`, text: good ? '🎉 Correct! ' : `💡 Not quite – ${multi ? 'the answers are' : 'the answer is'} “${answerText(question)}”. `}), question.why),
+      citationBlock(question.cite));
+    onAnswer?.(choice);
+  };
+  const check = multi && showFeedback ? el('button', {type: 'button', class: 'button', disabled: true, onclick: reveal}, 'Check answer') : null;
+  inputs.forEach((input, index) => input.addEventListener('change', () => {
+    if (!multi) picked.clear();
+    if (input.checked) picked.add(index);
+    else picked.delete(index);
+    limit();
+    if (check) check.disabled = !isComplete(question, value());
+    else if (showFeedback) reveal();
+    else onAnswer?.(value());
+  }));
+  limit();
   return el('div', {class: 'card question', 'data-ch': chapterOf(question)},
-    el('fieldset', {}, el('legend', {text: question.stem}), ...optionNodes),
-    question.k3 ? el('p', {class: 'notice'}, el('span', {class: 'pill k3', text: 'K3'}), ' application question') : null,
+    el('fieldset', {},
+      el('legend', {text: question.stem}),
+      question.list ? el('ul', {class: 'given'}, ...question.list.map(item => el('li', {text: item}))) : null,
+      question.match ? el('div', {class: 'match'}, el('ol', {}, ...question.match[0].map(item => el('li', {text: item}))), el('ol', {type: 'A'}, ...question.match[1].map(item => el('li', {text: item})))) : null,
+      ...optionNodes),
+    check,
+    question.k3 ? el('p', {class: 'notice'}, el('span', {class: 'pill k3', text: 'K3'}), ' application question, worth 2 points in the exam') : null,
     feedback);
 }
 
@@ -584,7 +627,7 @@ function startQuiz(pool, label) {
         comboBadge),
       questionCard(question, {onAnswer: choice => {
         recordAnswer(question, choice);
-        if (choice === question.answer) {
+        if (isCorrect(question, choice)) {
           correct++;
           combo++;
           best = Math.max(best, combo);
@@ -636,32 +679,57 @@ function loadSavedExam() {
 }
 
 function startExam(saved = null) {
+  const minutes = saved?.minutes === 75 || (!saved && $('exam-extra').checked) ? 75 : 60;
   const started = saved?.started ?? Date.now();
   const seed = saved?.seed ?? started;
   const exam = buildExam(questions, {seed});
-  const answers = Array.from(exam, (question, index) => (Number.isInteger(saved?.answers[index]) && question.options[saved.answers[index]] !== undefined ? saved.answers[index] : undefined));
+  const answers = Array.from(exam, (question, index) => {
+    const value = saved?.answers[index];
+    const valid = [].concat(value).every(item => Number.isInteger(item) && question.options[item] !== undefined);
+    return valid && Array.isArray(value) === isMulti(question) ? value : undefined;
+  });
   const area = $('exam-area');
   let position = saved?.position ?? 0;
   const check = examCheck(exam);
   const save = () => {
-    try { localStorage.setItem(EXAM_KEY, JSON.stringify({seed, started, position, check, answers: answers.map(value => value ?? null)})); } catch { /* private mode: keep in memory */ }
+    try { localStorage.setItem(EXAM_KEY, JSON.stringify({seed, started, minutes, position, check, answers: answers.map(value => value ?? null)})); } catch { /* private mode: keep in memory */ }
   };
   $('exam-intro').hidden = true;
   const timer = el('span', {class: 'timer', role: 'timer', 'aria-label': 'Time left'});
   const tick = () => {
-    const left = Math.max(0, 60 * 60_000 - (Date.now() - started));
+    const left = Math.max(0, minutes * 60_000 - (Date.now() - started));
     timer.textContent = `⏱ ${String(Math.floor(left / 60_000)).padStart(2, '0')}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}`;
+    if (left > 0) return;
+    toast('⏰', 'Time is up – your exam was submitted');
+    finish();
   };
   clearInterval(examTimer);
-  examTimer = setInterval(tick, 1000);
-  tick();
+  const isDone = index => isComplete(exam[index], answers[index]);
+  const openQuestions = () => exam.map((_, index) => index).filter(index => !isDone(index));
+  // Asks first when something is still unanswered.
+  const submit = () => {
+    const open = openQuestions();
+    if (!open.length) { finish(); return; }
+    const dialog = $('submit-dialog');
+    $('submit-text').textContent = `${open.length} ${open.length === 1 ? 'question is' : 'questions are'} unanswered. Unanswered questions score no points, and there is no penalty for guessing.`;
+    dialog.returnValue = '';
+    dialog.addEventListener('close', () => {
+      if (dialog.returnValue === 'submit') finish();
+      else go(open[0]);
+    }, {once: true});
+    dialog.showModal();
+  };
+  let finished = false;
   const finish = () => {
+    if (finished) return;
+    finished = true;
     clearInterval(examTimer);
+    if ($('submit-dialog').open) $('submit-dialog').close('submit');
     const result = score(exam, answers);
     clearSavedExam();
     let earned = 0;
-    exam.forEach((question, index) => { if (answers[index] !== undefined) earned += recordAnswer(question, answers[index], {quiet: true}); });
-    progress.exams.push({percent: result.percent, correct: result.correct, total: result.total, passed: result.passed, at: Date.now()});
+    exam.forEach((question, index) => { if (isComplete(question, answers[index])) earned += recordAnswer(question, answers[index], {quiet: true}); });
+    progress.exams.push({percent: result.percent, correct: result.points, total: result.maxPoints, passed: result.passed, at: Date.now()});
     saveProgress();
     earned += gain(`exam:${Date.now()}`, XP.examTaken, 'Practice exam finished', {quiet: true});
     if (result.passed) {
@@ -670,22 +738,31 @@ function startExam(saved = null) {
     }
     toast('🎯', result.passed ? 'Practice exam passed' : 'Practice exam finished', earned);
     $('exam-intro').hidden = false;
+    const missed = exam.filter((question, index) => !isCorrect(question, answers[index]));
     fill(area, 
       el('div', {class: 'card finish'},
         el('img', {src: 'img/ora.svg', alt: ''}),
-        el('p', {class: `result ${result.passed ? 'pass' : 'fail'}`, text: `${result.correct} / ${result.total} (${result.percent}%) – ${result.passed ? 'pass 🎓' : 'not yet'} at the ${Math.round(PASS_MARK * 100)}% practice threshold`}),
-        el('p', {class: 'notice', text: 'Real exam: 40 questions, 44 points, pass mark 29.'}),
+        el('p', {class: `result ${result.passed ? 'pass' : 'fail'}`, text: `${result.points} / ${result.maxPoints} points (${result.percent}%) – ${result.passed ? 'pass 🎓' : 'not yet'}`}),
+        el('p', {class: 'notice', text: `${result.correct} of ${result.total} questions right. You need ${PASS_POINTS} of ${MAX_POINTS} points to pass, as in the real exam.`}),
         el('ul', {class: 'bars'}, ...Object.entries(result.byChapter).sort().map(([chapter, value]) => el('li', {class: 'bar', 'data-ch': chapter},
           el('span', {text: `${CHAPTER_EMOJI[chapter]} Ch. ${chapter}`}),
           el('span', {class: 'track'}, el('span', {class: 'fill', style: `width:${Math.round(value.correct / value.total * 100)}%`})),
           el('span', {text: `${value.correct}/${value.total}`}))))),
+      missed.length ? el('div', {class: 'card'},
+        el('h2', {text: '🎯 Study these next'}),
+        el('p', {class: 'notice', text: 'The objectives you missed. Read each lesson, then practise the questions again.'}),
+        el('ul', {}, ...missed.map(question => el('li', {}, el('a', {href: `#learn/${question.lo}`}, `${question.lo}: ${lessons.find(lesson => lesson.lo === question.lo).title}`)))),
+        el('button', {type: 'button', class: 'button', onclick: () => startQuiz(questions.filter(question => missed.some(item => item.lo === question.lo)), 'Missed topics')}, '⚡ Practise these topics')) : null,
       el('h2', {text: 'Review your answers'}),
       ...exam.map((question, index) => el('details', {class: 'card'},
-        el('summary', {text: `${index + 1}. ${answers[index] === question.answer ? '✅' : '❌'} ${question.stem}`}),
-        el('p', {}, 'Your answer: ', answers[index] === undefined ? '(none)' : question.options[answers[index]]),
-        el('p', {}, el('strong', {text: 'Correct: '}), question.options[question.answer]),
+        el('summary', {text: `${index + 1}. ${isCorrect(question, answers[index]) ? '✅' : '❌'} ${question.stem}`}),
+        question.list ? el('ul', {class: 'given'}, ...question.list.map(item => el('li', {text: item}))) : null,
+        question.match ? el('p', {text: question.match.map((side, column) => side.map((item, row) => `${column ? 'ABC'[row] : row + 1}. ${item}`).join('; ')).join(' — ')}) : null,
+        el('p', {}, 'Your answer: ', answerText(question, answers[index] ?? []) || '(none)'),
+        el('p', {}, el('strong', {text: 'Correct: '}), answerText(question)),
         el('p', {text: question.why}),
         citationBlock(question.cite))));
+    if ($('view-exam').hidden) return;
     window.scrollTo(0, 0);
     focusHeading($('exam-heading'));
   };
@@ -694,17 +771,17 @@ function startExam(saved = null) {
     save();
     const question = exam[position];
     const counter = el('span', {class: 'counter'});
-    const count = () => { counter.textContent = `Question ${position + 1} of ${exam.length} · ${answers.filter(value => value !== undefined).length} answered`; };
+    const count = () => { counter.textContent = `Question ${position + 1} of ${exam.length} · ${exam.length - openQuestions().length} answered`; };
     count();
     const grid = el('div', {class: 'exam-grid', role: 'navigation', 'aria-label': 'Questions'},
-      ...exam.map((_, index) => el('button', {type: 'button', class: answers[index] !== undefined ? 'answered' : undefined, 'aria-current': index === position ? 'true' : undefined, 'aria-label': `Question ${index + 1}${answers[index] !== undefined ? ', answered' : ''}`, onclick: () => go(index)}, String(index + 1))));
+      ...exam.map((_, index) => el('button', {type: 'button', class: isDone(index) ? 'answered' : undefined, 'aria-current': index === position ? 'true' : undefined, 'aria-label': `Question ${index + 1}${isDone(index) ? ', answered' : ''}`, onclick: () => go(index)}, String(index + 1))));
     fill(area, 
       el('div', {class: 'exam-top'}, counter, timer),
       grid,
       questionCard(question, {showFeedback: false, chosen: answers[position], onAnswer: choice => {
         answers[position] = choice;
-        grid.children[position].classList.add('answered');
-        grid.children[position].setAttribute('aria-label', `Question ${position + 1}, answered`);
+        grid.children[position].classList.toggle('answered', isDone(position));
+        grid.children[position].setAttribute('aria-label', `Question ${position + 1}${isDone(position) ? ', answered' : ''}`);
         count();
         save();
       }}),
@@ -712,9 +789,11 @@ function startExam(saved = null) {
         el('button', {type: 'button', class: 'button ghost', disabled: position === 0, onclick: () => go(position - 1)}, '← Previous'),
         position < exam.length - 1
           ? el('button', {type: 'button', class: 'button', onclick: () => go(position + 1)}, 'Next →')
-          : el('button', {type: 'button', class: 'button sun', onclick: finish}, 'Submit exam')));
+          : el('button', {type: 'button', class: 'button sun', onclick: submit}, 'Submit exam')));
   };
   show();
+  examTimer = setInterval(tick, 1000);
+  tick();
 }
 
 // ---------- Keywords ----------

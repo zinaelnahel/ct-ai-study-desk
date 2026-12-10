@@ -50,7 +50,7 @@ export default {
       answer: 1, why: 'Shadow testing runs the new model in parallel without affecting live responses.',
       cite: {section: '7.1.2', page: 66, quote: 'routing the same requests to both systems without affecting live responses'}},
     {id: 'q-7.1.2-b', lo: 'AI-7.1.2', stem: 'When must rollback testing be performed?',
-      options: ['Only after a deployment has already failed in production', 'Before deployment, to confirm rollback readiness', 'Only in development', 'Never for ML systems'],
+      options: ['Only after a deployment has already failed in production', 'Before deployment, to confirm rollback readiness', 'Only in development', 'Only when the new model is an adaptive system'],
       answer: 1, why: 'Rollback testing must be done before deployment.',
       cite: {section: '7.1.2', page: 66, quote: 'rollback testing must be'}},
     {id: 'q-7.1.2-c', lo: 'AI-7.1.2', stem: 'A model is converted from its training format to a mobile format. Which test checks it still has acceptable accuracy and speed?',

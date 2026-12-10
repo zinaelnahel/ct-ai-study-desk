@@ -82,7 +82,9 @@
             <h1 id="exam-heading">Practice exam</h1>
           </header>
           <div id="exam-intro" class="card exam-intro">
-            <p>40 questions spread across chapters in proportion to the syllabus teaching time, with results at the end. The real exam also has 40 questions (44 points, pass mark 29) and lasts 60 minutes. This is practice only: for official questions, get the <a href="https://istqb.org/certifications/certified-tester-ai-testing-ct-ai/" target="_blank" rel="noopener">sample exam from ISTQB</a>.</p>
+            <p>Same format as the real exam: 40 questions, 44 points, 29 points to pass, 60 minutes. The exam ends by itself when time is up.</p>
+            <p><label class="check"><input type="checkbox" id="exam-extra"> Give me 75 minutes (for people taking the exam in a language that is not their own)</label></p>
+            <p>These questions are our own. As a final rehearsal, use the official ISTQB sample exam: <a href="https://istqb.org/?sdm_process_download=1&amp;download_id=9561" target="_blank" rel="noopener">questions ↗</a> and <a href="https://istqb.org/?sdm_process_download=1&amp;download_id=9564" target="_blank" rel="noopener">answers ↗</a>.</p>
             <button type="button" class="button big" id="exam-start">Start a practice exam</button>
           </div>
           <div id="exam-area"></div>
@@ -155,6 +157,17 @@
       <h2 id="source-title">Syllabus source</h2>
       <div id="source-body"></div>
       <button class="button" value="close">Close</button>
+    </form>
+  </dialog>
+
+  <dialog id="submit-dialog" aria-labelledby="submit-title" aria-describedby="submit-text">
+    <form method="dialog" class="dialog">
+      <h2 id="submit-title">Submit your exam?</h2>
+      <p id="submit-text"></p>
+      <div class="lesson-actions">
+        <button class="button" value="back" autofocus>Go to the first one</button>
+        <button class="button ghost" value="submit">Submit anyway</button>
+      </div>
     </form>
   </dialog>
 

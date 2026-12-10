@@ -44,9 +44,14 @@ test('every learning objective has at least two quiz questions, and K3 objective
 test('questions are well formed: unique id, four distinct options, one valid answer, an explanation', () => {
   assert.equal(new Set(questions.map(question => question.id)).size, questions.length, 'duplicate question id');
   for (const question of questions) {
-    assert.equal(question.options.length, 4, question.id);
-    assert.equal(new Set(question.options.map(option => option.toLowerCase())).size, 4, `${question.id} repeats an option`);
-    assert.ok(Number.isInteger(question.answer) && question.answer >= 0 && question.answer < 4, `${question.id} answer index`);
+    const two = Array.isArray(question.answer);
+    assert.equal(question.options.length, two ? 5 : 4, question.id);
+    assert.equal(new Set(question.options.map(option => option.toLowerCase())).size, question.options.length, `${question.id} repeats an option`);
+    const answers = [].concat(question.answer);
+    assert.equal(new Set(answers).size, two ? 2 : 1, question.id);
+    assert.ok(answers.every(index => Number.isInteger(index) && index >= 0 && index < question.options.length), `${question.id} answer index`);
+    assert.equal(/\bTWO\b/.test(question.stem), two, `${question.id} must say TWO exactly when two answers are needed`);
+    if (question.match) for (const option of question.options) assert.match(option, /^1-[ABC], 2-[ABC], 3-[ABC]$/, question.id);
     assert.ok(question.stem.trim() && question.why.trim(), question.id);
   }
 });
@@ -59,7 +64,7 @@ test('correct answers are not always in the same position', () => {
 });
 
 test('the correct answer is not given away by being the longest option', () => {
-  const longest = questions.filter(question => question.options.every((option, index) => index === question.answer || option.length < question.options[question.answer].length));
+  const longest = questions.filter(question => !Array.isArray(question.answer)).filter(question => question.options.every((option, index) => index === question.answer || option.length < question.options[question.answer].length));
   const share = longest.length / questions.length;
   assert.ok(share <= 0.3, `the correct answer is the single longest option in ${Math.round(share * 100)}% of questions`);
 });
@@ -84,9 +89,10 @@ test('copyright guard: quotes stay under 15 words and the citation section match
 });
 
 test('copyright guard: content is far shorter than the syllabus and quotes are not reused in bulk', () => {
-  const quoted = [...lessons, ...questions].reduce((sum, item) => sum + words(item.cite.quote).length, 0);
+  const shown = [...lessons, ...questions].filter(item => !item.cite.general); // general citations show no quote
+  const quoted = shown.reduce((sum, item) => sum + words(item.cite.quote).length, 0);
   assert.ok(quoted < 2_000, `total quoted words: ${quoted}`);
   const perQuote = new Map();
-  for (const item of [...lessons, ...questions]) perQuote.set(item.cite.quote, (perQuote.get(item.cite.quote) ?? 0) + 1);
+  for (const item of shown) perQuote.set(item.cite.quote, (perQuote.get(item.cite.quote) ?? 0) + 1);
   for (const [quote, count] of perQuote) assert.ok(count <= 3, `"${quote}" is used ${count} times`);
 });

@@ -16,7 +16,7 @@ export const RANKS = Object.freeze([
 ]);
 
 export function emptyProgress() {
-  return {xp: 0, days: {}, learned: {}, answers: {}, exams: [], trainer: 0, syllabusLoaded: false, rewarded: {}};
+  return {xp: 0, days: {}, learned: {}, answers: {}, exams: [], trainer: 0, syllabusLoaded: false, officialDone: false, rewarded: {}};
 }
 
 export function normalizeProgress(value) {
@@ -107,7 +107,8 @@ export function badges(progress, chapters, now = new Date()) {
     {id: 'exam-ace', emoji: '💎', name: 'Ace', hint: 'Score 90% or more in a practice exam', earned: best >= 90},
     ...stats.map(item => ({id: `chapter-${item.chapter}`, emoji: ['', '🤖', '💎', '⚙️', '🧭', '🗂️', '🔬', '🚀'][item.chapter], name: `Chapter ${item.chapter} master`, hint: `Learn every lesson and master every question in chapter ${item.chapter}`, earned: item.learned === item.lessons && item.mastered === item.questions, chapter: item.chapter})),
   ];
-  return list;
+  // A badge stays earned, even when new questions are added later.
+  return list.map(item => ({...item, earned: item.earned || Boolean(progress.rewarded[`badge:${item.id}`])}));
 }
 
 // Stars for a finished quiz round.
