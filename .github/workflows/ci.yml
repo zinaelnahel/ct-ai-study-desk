@@ -20,8 +20,8 @@ jobs:
     name: Unit tests (no PDF needed)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: {node-version: 22, cache: npm}
       - run: npm ci
       - run: npm test
@@ -35,8 +35,8 @@ jobs:
       # used only inside this job, and never committed or deployed.
       SYLLABUS_URL: ${{ vars.SYLLABUS_URL || 'https://istqb.org/?sdm_process_download=1&download_id=9558' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: {node-version: 22, cache: npm}
       - run: npm ci
       - name: Download and verify the official syllabus

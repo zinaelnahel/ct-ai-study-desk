@@ -2,7 +2,7 @@
 
 A free study companion for the **ISTQB® Certified Tester AI Testing (CT-AI) syllabus v2.0**. It has plain-language lessons, cited quizzes, a practice exam and a small RAG system that answers questions **only from the syllabus, always with section and page**.
 
-**Live:** _added after the first Vercel deploy_
+**Live:** https://ct-ai-study-desk.vercel.app
 
 | | |
 |---|---|
