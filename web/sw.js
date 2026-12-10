@@ -15,7 +15,7 @@ self.addEventListener('activate', event => {
 
 self.addEventListener('fetch', event => {
   const url = new URL(event.request.url);
-  if (event.request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+  if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
   event.respondWith(fetch(event.request).catch(async error => {
     const cache = await caches.open(CACHE);
     const saved = await cache.match(event.request.mode === 'navigate' ? '/' : event.request, {ignoreSearch: true});

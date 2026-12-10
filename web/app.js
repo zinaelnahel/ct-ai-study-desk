@@ -7,7 +7,7 @@ import {createBackup, parseBackup, mergeProgress} from './src/backup.js';
 import {rememberPdf, recallPdf, forgetPdf} from './src/pdf-store.js';
 import {extractPages} from './src/pdf-text.js';
 import {createIndex} from './src/retrieval.js';
-import {answerQuestion, toSource, validateExplanation} from './src/answer.js';
+import {answerQuestion} from './src/answer.js';
 import {confusionMetrics, randomMatrix, LOGIC_GATES, trainPerceptron, predict, seededRandom} from './src/trainers.js';
 import {buildExam, score, chapterOf, PASS_MARK, shuffle, shuffleOptions} from './src/exam.js';
 import {XP, DAILY_GOAL, RANKS, emptyProgress, normalizeProgress, award, rankFor, streak, todayXp, chapterStats, badges, stars, dayKey} from './src/game.js';
@@ -26,7 +26,7 @@ const STORE_KEY = 'ctai-quest-v2';
 const EXAM_KEY = 'ctai-quest-exam-v1';
 const OLD_STORE_KEY = 'ctai-study-desk-v1';
 const SAMPLE_QUESTIONS = ['What is a metamorphic relation?', 'Data drift vs concept drift', 'How does RAG differ from fine-tuning?', 'What is shadow testing?', 'Explain 3.3.1'];
-const state = {syllabus: null, index: createStudyIndex(lessons, glossary), explainAvailable: false, currentLesson: lessons[0].lo};
+const state = {syllabus: null, index: createStudyIndex(lessons, glossary), currentLesson: lessons[0].lo};
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------- DOM helpers ----------
@@ -465,16 +465,6 @@ function renderLearn() {
 }
 
 // ---------- Ask ----------
-async function checkExplainService() {
-  try {
-    const response = await fetch('api/explain', {headers: {Accept: 'application/json'}});
-    state.explainAvailable = response.ok && (await response.json()).available === true;
-  } catch {
-    state.explainAvailable = false;
-  }
-  $('ai-note').hidden = !state.explainAvailable;
-}
-
 function renderChips() {
   fill($('ask-chips'), ...SAMPLE_QUESTIONS.map(question => el('button', {type: 'button', class: 'chip', onclick: () => { $('ask-input').value = question; renderAnswer(question); }}, question)));
 }
@@ -490,32 +480,6 @@ function markSentences(text, highlights) {
   }
   paragraph.append(rest);
   return paragraph;
-}
-
-async function explain(question, passages, target, button) {
-  button.disabled = true;
-  button.textContent = 'Ora is thinking…';
-  const fallback = 'AI explanations are not available right now. The cited passages below are the answer.';
-  try {
-    const response = await fetch('api/explain', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({question, passages: passages.map(toSource)})});
-    const data = await response.json();
-    // Check again in the browser, against the same passages taken from the user's own PDF.
-    const checked = data.status === 'explained' ? validateExplanation({answer: data.answer, citations: data.citations.map(({source, quote}) => ({source, quote}))}, passages) : null;
-    if (!checked?.ok) {
-      const reason = data.status === 'rate-limited' ? 'Too many requests – please wait a minute.' : data.status === 'rejected' ? 'The AI explanation did not cite the syllabus exactly, so it was not shown. The cited passages below are the answer.' : fallback;
-      fill(target, el('p', {class: 'notice', text: reason}));
-      return;
-    }
-    fill(target, el('div', {class: 'card explain'},
-      el('h2', {}, el('img', {src: 'img/ora.svg', alt: ''}), 'In plain words'),
-      el('p', {text: checked.answer}),
-      el('p', {class: 'notice', text: 'Every quote below was checked against the syllabus passages:'}),
-      el('ul', {}, ...checked.citations.map(citation => el('li', {}, el('q', {text: citation.quote}), ` — ${citation.citation}`)))));
-  } catch {
-    fill(target, el('p', {class: 'notice', text: fallback}));
-  } finally {
-    button.remove();
-  }
 }
 
 // A result from the built-in lessons: the explanation, the points that match best, and a link to the lesson.
@@ -539,16 +503,11 @@ function renderAnswer(question) {
       result.nearest?.length ? el('p', {class: 'notice', text: `Closest sections: ${result.nearest.map(chunk => `§${chunk.section} ${chunk.title}`).join('; ')}`}) : null));
     return;
   }
-  const explainSlot = el('div');
   const passages = result.passages.map(passage => passage.chunk.lesson ? lessonPassage(passage, question) : el('article', {class: 'card passage'},
     el('h3', {text: passage.citation}),
     markSentences(passage.chunk.text, passage.highlights),
     el('button', {type: 'button', class: 'linkish', onclick: () => showPage(passage.chunk.pages[0], passage.highlights[0], passage.citation)}, 'Show the page')));
-  fill(target, explainSlot, ...passages);
-  if (state.explainAvailable) {
-    const button = el('button', {type: 'button', class: 'button sun', onclick: () => explain(question, result.passages, explainSlot, button)}, '✨ Explain it simply (AI)');
-    explainSlot.append(button);
-  }
+  fill(target, ...passages);
 }
 
 // ---------- Quiz ----------
@@ -937,7 +896,6 @@ function start() {
   if (savedExam) startExam(savedExam);
   route();
   recallPdf().then(file => { if (file && !state.syllabus) loadSyllabus(file, {remembered: true}); });
-  checkExplainService();
 }
 
 start();
