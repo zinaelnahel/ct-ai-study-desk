@@ -90,7 +90,7 @@ export default {
     },
     {
       lo: 'AI-4.3.2', title: 'Risk-based testing of ML systems',
-      plain: 'Risk-based testing applies to every system, and most AI regulation requires it. One way to organise ML risks is by the three areas of the workflow: development, input data and the model. Another is by the ISO/IEC 25059 quality characteristics.',
+      plain: 'Risk-based testing applies to every system, and most AI regulation requires a risk-based approach. One way to organise ML risks is by the three areas of the workflow: development, input data and the model. Another is by the ISO/IEC 25059 quality characteristics.',
       points: [
         'Development (project risks): poor algorithm choice, poor evaluation approach, framework security holes – Chapter 7.',
         'Input data (product risks): biased or unrepresentative training data, pipeline defects – Chapter 5.',

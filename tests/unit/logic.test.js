@@ -80,6 +80,20 @@ test('quiz arithmetic agrees with the calculator', () => {
   assert.equal(byId['q-3.3.1-c'].options[byId['q-3.3.1-c'].answer], `${confusionMetrics({tp: 90, fp: 30, fn: 10, tn: 870}).accuracy}%`);
 });
 
+test('every calculation question has the answer that the calculator gives', () => {
+  const cases = [
+    ['A spam filter is tried on 200 emails', {tp: 45, fp: 5, fn: 15, tn: 135}, 'recall', '%'],
+    ['A defect detector gives', {tp: 60, fp: 20, fn: 40, tn: 80}, 'precision', '%'],
+    ['A test of a classifier gives TP = 30', {tp: 30, fp: 20, fn: 10, tn: 140}, 'accuracy', '%'],
+    ['A detector finds all 25 real faults', {tp: 25, fp: 25, fn: 0, tn: 0}, 'f1', ''],
+    ['A model has a precision of 90% and a recall of 60%', {tp: 54, fp: 6, fn: 36, tn: 0}, 'f1', ''],
+  ];
+  for (const [start, matrix, metric, unit] of cases) {
+    const question = questions.find(item => item.stem.startsWith(start));
+    assert.equal(question.options[question.answer], `${confusionMetrics(matrix)[metric]}${unit}`, start);
+  }
+});
+
 test('random practice matrices are reproducible with a seed', () => {
   assert.deepEqual(randomMatrix(seededRandom(7)), randomMatrix(seededRandom(7)));
 });

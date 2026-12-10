@@ -33,7 +33,7 @@ const TERMS = {
   'AI-5.1.4': [['data representativeness testing', 'Checking that datasets look like the real data the model will meet.']],
   'AI-5.1.5': [['dataset constraint testing', 'Checking data against rules such as type, range, duplicates or comparisons.']],
   'AI-5.1.6': [['label correctness testing', 'Checking that training labels are right and consistent.'], ['inter-annotator agreement', 'How far independent labellers agree, for example measured with Cohen\'s Kappa.', 'IAA']],
-  'AI-6.1.1': [['reward hacking', 'When a model finds a shortcut to its reward without doing the real job.']],
+  'AI-6.1.1': [['reward hacking', 'When an intelligent agent maximises its reward at the cost of what it was really meant to do.']],
   'AI-6.1.2': [['model card', 'A short summary of what a model is for, how it performed and its ethical issues.']],
   'AI-6.1.3': [['margin of error', 'The plus-or-minus range around a measured result.', 'MoE'], ['confidence level', 'How sure you can be that the true value lies within the margin of error.', 'CL']],
   'AI-6.1.4': [['adversarial example', 'A slightly changed input that tricks a model into a wrong prediction.'], ['transferability', 'An attack made for one model often works on a similar one.']],
