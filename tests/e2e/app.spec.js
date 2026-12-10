@@ -265,6 +265,28 @@ test('a quiz has 10 questions by default and continues after a reload', async ({
   await expect(page.locator('#quiz-area .counter')).toContainText('1/10');
 });
 
+test('the header keeps its height on short pages', async ({page}) => {
+  for (const [width, height] of [[390, 844], [600, 900], [768, 1024], [900, 1400]]) {
+    await page.setViewportSize({width, height});
+    for (const view of ['quiz', 'exam', 'ask']) {
+      await page.goto(`/#${view}`);
+      expect((await page.locator('.side').boundingBox()).height, `${view} at ${width}`).toBeLessThan(170);
+    }
+  }
+});
+
+test('starting a quiz brings the first question into view', async ({page, isMobile}) => {
+  await page.goto('/#quiz');
+  await page.getByRole('button', {name: 'Start', exact: true}).click();
+  await expect(page.locator('#quiz-area legend')).toBeFocused();
+  await expect(page.locator('#quiz-area .option').first()).toBeInViewport({ratio: 1});
+  if (isMobile) expect((await page.locator('#quiz-area .question').boundingBox()).y).toBeLessThan(200);
+  await page.goto('/#learn/AI-1.1.5');
+  await page.getByRole('button', {name: '⚡ Practise AI-1.1.5'}).click();
+  await expect(page.locator('#quiz-area legend')).toBeFocused();
+  await expect(page.locator('#quiz-area .option').first()).toBeInViewport({ratio: 1});
+});
+
 test('damaged saved data does not break the app', async ({page}) => {
   await page.addInitScript(() => {
     if (sessionStorage.seen) return;
