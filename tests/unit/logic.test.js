@@ -5,7 +5,7 @@ import {tokenize, stem, createIndex, search} from '../../src/retrieval.js';
 import {answerQuestion, citationLabel, keySentences, validateExplanation, buildExplanationMessages} from '../../src/answer.js';
 import {normalizeForMatch, joinLines, cleanLines} from '../../src/syllabus.js';
 import {confusionMetrics, trainPerceptron, LOGIC_GATES, predict, seededRandom, randomMatrix} from '../../src/trainers.js';
-import {allocate, buildExam, score, CHAPTER_MINUTES, chapterOf} from '../../src/exam.js';
+import {allocate, buildExam, score, shuffleOptions, CHAPTER_MINUTES, chapterOf} from '../../src/exam.js';
 import {questions} from '../../content/index.js';
 
 const chunks = [
@@ -127,6 +127,31 @@ test('practice exam: 40 questions, weighted by teaching minutes, every chapter p
   assert.equal(new Set(exam.map(question => question.id)).size, 40);
   for (const [chapter, count] of Object.entries(counts)) assert.equal(exam.filter(question => chapterOf(question) === chapter).length, count);
   assert.deepEqual(buildExam(questions, {seed: 42}).map(question => question.id), exam.map(question => question.id));
+});
+
+test('shuffled options keep the same correct answer and leave the question bank untouched', () => {
+  const before = JSON.stringify(questions);
+  const random = seededRandom(99);
+  for (const question of questions) {
+    const shuffled = shuffleOptions(question, random);
+    assert.equal(shuffled.options[shuffled.answer], question.options[question.answer], question.id);
+    assert.deepEqual([...shuffled.options].sort(), [...question.options].sort());
+  }
+  assert.equal(JSON.stringify(questions), before);
+});
+
+test('guessing one letter for a whole exam does not pass', () => {
+  const runs = 200;
+  const totals = [0, 0, 0, 0];
+  for (let run = 0; run < runs; run++) {
+    const exam = buildExam(questions, {seed: 1_790_000_000_000 + run * 7919});
+    for (let letter = 0; letter < 4; letter++) {
+      const result = score(exam, exam.map(() => letter));
+      assert.equal(result.passed, false, `run ${run}: always ${'ABCD'[letter]} passes`);
+      totals[letter] += result.correct / result.total;
+    }
+  }
+  for (const total of totals) assert.ok(Math.abs(total / runs - 0.25) < 0.03, `letter share ${total / runs}`);
 });
 
 test('exam scoring', () => {

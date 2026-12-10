@@ -58,6 +58,12 @@ test('correct answers are not always in the same position', () => {
   assert.ok(share < 0.75, `answer B is correct in ${Math.round(share * 100)}% of questions`);
 });
 
+test('the correct answer is not given away by being the longest option', () => {
+  const longest = questions.filter(question => question.options.every((option, index) => index === question.answer || option.length < question.options[question.answer].length));
+  const share = longest.length / questions.length;
+  assert.ok(share <= 0.3, `the correct answer is the single longest option in ${Math.round(share * 100)}% of questions`);
+});
+
 test('every lesson and question cites a syllabus section, page and short quote', () => {
   for (const item of [...lessons, ...questions]) {
     const {cite} = item;

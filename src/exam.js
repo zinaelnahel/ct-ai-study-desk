@@ -34,6 +34,13 @@ export function shuffle(items, random) {
   return copy;
 }
 
+// Returns a copy of the question with its options in random order and `answer` pointing at the same option,
+// so the position of the correct answer gives nothing away.
+export function shuffleOptions(question, random) {
+  const order = shuffle(question.options.map((_, index) => index), random);
+  return {...question, options: order.map(index => question.options[index]), answer: order.indexOf(question.answer)};
+}
+
 export function buildExam(questions, {total = 40, seed = Date.now()} = {}) {
   const random = seededRandom(seed);
   const counts = allocate(total);
@@ -42,7 +49,7 @@ export function buildExam(questions, {total = 40, seed = Date.now()} = {}) {
     const pool = shuffle(questions.filter(question => chapterOf(question) === chapter), random);
     picked.push(...pool.slice(0, count));
   }
-  return shuffle(picked, random);
+  return shuffle(picked, random).map(question => shuffleOptions(question, random));
 }
 
 export function score(exam, answers) {
