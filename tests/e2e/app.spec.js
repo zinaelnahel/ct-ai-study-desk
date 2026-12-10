@@ -260,7 +260,7 @@ test('a quiz has 10 questions by default and continues after a reload', async ({
   await page.getByRole('button', {name: '⚡ Practise AI-1.1.5'}).click();
   await page.locator('#quiz-area .option').first().click();
   await page.reload();
-  await expect(page.locator('#quiz-area .counter')).toHaveText('AI-1.1.5 · 2/3');
+  await expect(page.locator('#quiz-area .counter')).toHaveText('AI-1.1.5 · 2/5');
   await page.getByRole('button', {name: 'Start', exact: true}).click();
   await expect(page.locator('#quiz-area .counter')).toContainText('1/10');
 });
