@@ -58,3 +58,12 @@ test('broken or hostile backup files are rejected or cleaned', () => {
   const dirty = parseBackup('{"app":"ctai-quest","version":1,"progress":{"xp":"9","days":{"x":1,"2026-01-01":-5},"learned":{"__proto__":true,"a":1},"answers":{"q":null},"exams":[{}],"trainer":-1,"rewarded":[true]}}');
   assert.deepEqual(dirty, emptyProgress());
 });
+
+test('Ask forgives typos and knows abbreviations', () => {
+  const top = question => answerQuestion(index, question).passages[0]?.chunk.id;
+  assert.equal(top('What does NBC stand for?'), 'AI-3.4.3');
+  assert.equal(top('What is the differnce between precison and recal'), 'AI-3.3.1');
+  assert.equal(top('what is metamorfic testing'), 'AI-6.1.5');
+  assert.equal(top('How do I find mislabelled data?'), 'AI-5.1.6');
+  assert.equal(top('whats overfiting'), 'AI-6.1.8');
+});

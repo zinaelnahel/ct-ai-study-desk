@@ -105,12 +105,9 @@ main:focus { outline: none; }
 }
 
 /* ---------- syllabus bar ---------- */
-.syllabus-bar { display: flex; flex-wrap: wrap; gap: .8rem 1.2rem; align-items: center; justify-content: space-between; padding: .7rem clamp(1rem, 3vw, 2.4rem); background: #fff7d6; border-bottom: 2px solid #fde68a; font-size: .95rem; }
-.syllabus-bar p { margin: 0; max-width: 80ch; }
 .syllabus-bar[data-state="loaded"] { background: var(--good-soft); border-color: #86efac; }
 .syllabus-bar[data-state="error"] { background: var(--bad-soft); border-color: #fca5a5; }
 .syllabus-actions { display: flex; align-items: center; gap: .9rem; flex-wrap: wrap; }
-@media (max-width: 900px) { .syllabus-bar { font-size: .88rem; line-height: 1.35; padding: .5rem 1rem; gap: .4rem .8rem; } }
 .link { font-weight: 700; }
 
 /* ---------- generic ---------- */
@@ -202,7 +199,7 @@ main:focus { outline: none; }
 .lesson { border-top: 10px solid var(--c, var(--brand)); }
 .lesson h2 { font-size: clamp(1.5rem, 2.6vw, 2rem); margin: .3rem 0 .6rem; }
 .meta { display: flex; flex-wrap: wrap; gap: .4rem; }
-.meta .pill.ch { background: var(--cs); color: var(--c); }
+.meta .pill.ch { background: var(--cs); color: color-mix(in srgb, var(--c) 80%, #000); }
 .lesson .plain { font-size: 1.1rem; }
 .points { list-style: none; padding: 0; display: grid; gap: .5rem; }
 .points li { position: relative; padding: .55rem .8rem .55rem 2.3rem; background: #faf7ff; border-radius: 12px; }
@@ -235,7 +232,7 @@ table.truth th, table.truth td { border: 1px solid #fed7aa; padding: .3rem .8rem
 
 /* ---------- quiz & exam ---------- */
 .filters { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem; margin-bottom: 1rem; }
-.filters select { font: inherit; padding: .45rem .6rem; border-radius: 10px; border: 2px solid var(--line); background: #fff; color: var(--ink); }
+.filters select { max-width: 100%; min-width: 0;  font: inherit; padding: .45rem .6rem; border-radius: 10px; border: 2px solid var(--line); background: #fff; color: var(--ink); }
 .check { display: inline-flex; gap: .35rem; align-items: center; }
 .quizbar { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; margin-bottom: .8rem; }
 .progressbar { flex: 1; min-width: 160px; height: .8rem; background: #eee7fb; border-radius: 99px; overflow: hidden; }
@@ -271,6 +268,7 @@ table.truth th, table.truth td { border: 1px solid #fed7aa; padding: .3rem .8rem
 .result.pass { color: var(--good); }
 .result.fail { color: var(--bad); }
 .exam-top { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; justify-content: space-between; }
+.exam-side { display: inline-flex; gap: 1rem; align-items: center; }
 .timer { font-family: "Fredoka"; font-weight: 600; font-size: 1.2rem; padding: .25rem .8rem; border-radius: 12px; background: #1e1b4b; color: #fff; }
 .exam-grid { display: flex; flex-wrap: wrap; gap: .35rem; margin: .8rem 0 1rem; }
 .exam-grid button { width: 2.2rem; height: 2.2rem; border-radius: 10px; border: 2px solid var(--line); background: #fff; color: var(--ink); font: inherit; font-weight: 800; font-size: .85rem; cursor: pointer; }

@@ -208,6 +208,97 @@ test('"choose TWO" and matching questions work in the quiz', async ({page}) => {
   }
 });
 
+test('studying never asks for the PDF; it is offered only on the Trophies page', async ({page}) => {
+  for (const view of ['home', 'learn', 'quiz', 'exam', 'ask', 'glossary']) {
+    await page.goto(`/#${view}`);
+    await expect(page.locator(`#view-${view}`)).toBeVisible();
+    await expect(page.getByText(/add (the |your )?.*PDF/i).filter({visible: true})).toHaveCount(0);
+  }
+  await page.goto('/#progress');
+  await expect(page.locator('#syllabus-load')).toBeVisible();
+});
+
+test('two open tabs do not overwrite each other', async ({page, context}) => {
+  const other = await context.newPage();
+  await page.goto('/#learn/AI-1.1.1');
+  await other.goto('/#learn/AI-1.1.2');
+  await page.getByRole('button', {name: /Mark as learned/}).click();
+  await expect(other.locator('#player .stat').first()).toContainText('20XP');
+  await other.getByRole('button', {name: /Mark as learned/}).click();
+  await other.goto('/#home');
+  await expect(other.locator('.island').first()).toContainText('2/8 lessons');
+  await expect(page.locator('#player .stat').first()).toContainText('40XP');
+});
+
+test('the same question in quiz and exam keeps separate answers', async ({page}) => {
+  await page.goto('/#exam');
+  await page.getByRole('button', {name: 'Start a practice exam'}).click();
+  await page.locator('#exam-area .option').first().click();
+  await page.evaluate(() => { location.hash = 'quiz'; });
+  await page.selectOption('#quiz-size', '0');
+  await page.getByRole('button', {name: 'Start', exact: true}).click();
+  const names = await page.locator('#exam-area input, #quiz-area input').evaluateAll(nodes => [...new Set(nodes.map(node => node.name))]);
+  expect(names).toHaveLength(2);
+});
+
+test('an exam can be abandoned', async ({page}) => {
+  await page.goto('/#exam');
+  await page.getByRole('button', {name: 'Start a practice exam'}).click();
+  await page.locator('#exam-area').getByRole('button', {name: 'Quit exam'}).click();
+  await page.getByRole('button', {name: 'Keep going'}).click();
+  await expect(page.locator('.timer')).toBeVisible();
+  await page.locator('#exam-area').getByRole('button', {name: 'Quit exam'}).click();
+  await page.locator('#quit-dialog').getByRole('button', {name: 'Quit exam'}).click();
+  await expect(page.getByRole('button', {name: 'Start a practice exam'})).toBeVisible();
+  await page.reload();
+  await expect(page.locator('.timer')).toHaveCount(0);
+  await expect(page.locator('#player .stat').first()).toHaveText('0XP');
+});
+
+test('a quiz has 10 questions by default and continues after a reload', async ({page}) => {
+  await page.goto('/#learn/AI-1.1.5');
+  await page.getByRole('button', {name: '⚡ Practise AI-1.1.5'}).click();
+  await page.locator('#quiz-area .option').first().click();
+  await page.reload();
+  await expect(page.locator('#quiz-area .counter')).toHaveText('AI-1.1.5 · 2/3');
+  await page.getByRole('button', {name: 'Start', exact: true}).click();
+  await expect(page.locator('#quiz-area .counter')).toContainText('1/10');
+});
+
+test('damaged saved data does not break the app', async ({page}) => {
+  await page.addInitScript(() => {
+    if (sessionStorage.seen) return;
+    sessionStorage.seen = '1';
+    localStorage['ctai-quest-v2'] = '{"xp":"1e9","exams":[null,{}],"answers":{"q":null},"days":[],"learned":null}';
+    localStorage['ctai-quest-quiz-v1'] = '{"ids":["nope"]}';
+    localStorage['ctai-quest-exam-v1'] = '{"seed":1}';
+  });
+  await page.goto('/');
+  await expect(page.getByRole('heading', {level: 1})).toBeVisible();
+  await page.goto('/#progress');
+  await expect(page.getByRole('heading', {name: /Badges/})).toBeVisible();
+});
+
+test('a solved practice matrix pays only once', async ({page}) => {
+  await page.goto('/#learn/AI-3.3.1');
+  await page.getByRole('button', {name: /New practice matrix/}).click();
+  const value = async id => Number(await page.inputValue(id));
+  const [tp, fp, fn] = [await value('#cm-tp'), await value('#cm-fp'), await value('#cm-fn')];
+  await page.fill('#guess-precision', (tp / (tp + fp) * 100).toFixed(1));
+  await page.fill('#guess-recall', (tp / (tp + fn) * 100).toFixed(1));
+  for (let index = 0; index < 3; index++) await page.getByRole('button', {name: 'Check', exact: true}).click();
+  await expect(page.locator('#player .stat').first()).toHaveText('15XP');
+  await page.fill('#cm-tp', '1');
+  await expect(page.getByRole('button', {name: 'Check', exact: true})).toBeHidden();
+});
+
+test('every lesson has enough colour contrast', async ({page}) => {
+  for (const lo of ['AI-1.1.1', 'AI-2.1.1', 'AI-3.1.1', 'AI-4.1.1', 'AI-5.1.1', 'AI-6.1.1', 'AI-7.1.1']) {
+    await page.goto(`/#learn/${lo}`);
+    await axe(page);
+  }
+});
+
 test('resetting progress asks first', async ({page}) => {
   await page.goto('/#learn/AI-1.1.1');
   await page.getByRole('button', {name: /Mark as learned/}).click();
@@ -304,7 +395,7 @@ test('the site works offline after the first visit', async ({page, context}) => 
 });
 
 test('the syllabus PDF is remembered, and can be removed', async ({page}) => {
-  await page.goto('/');
+  await page.goto('/#progress');
   await loadSyllabus(page);
   await page.reload();
   await expect(page.locator('.syllabus-bar')).toHaveAttribute('data-state', 'loaded', {timeout: 30_000});

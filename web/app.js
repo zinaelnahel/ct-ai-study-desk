@@ -3,7 +3,7 @@ import {lessons, questions, allChapters} from './content/index.js';
 import {parseSyllabus, quoteIsOnPage, pageText, normalizeForMatch, EXPECTED} from './src/syllabus.js';
 import {glossary} from './content/glossary.js';
 import {createStudyIndex} from './src/study-index.js';
-import {createBackup, parseBackup, mergeProgress} from './src/backup.js';
+import {createBackup, parseBackup, mergeProgress, sanitizeProgress} from './src/backup.js';
 import {rememberPdf, recallPdf, forgetPdf} from './src/pdf-store.js';
 import {extractPages} from './src/pdf-text.js';
 import {createIndex} from './src/retrieval.js';
@@ -23,6 +23,7 @@ const CHAPTER_TITLES = {
 };
 const CHAPTER_EMOJI = {1: '🤖', 2: '💎', 3: '⚙️', 4: '🧭', 5: '🗂️', 6: '🔬', 7: '🚀'};
 const STORE_KEY = 'ctai-quest-v2';
+const QUIZ_KEY = 'ctai-quest-quiz-v1';
 const EXAM_KEY = 'ctai-quest-exam-v1';
 const OLD_STORE_KEY = 'ctai-study-desk-v1';
 const OFFICIAL_QUESTIONS = 'https://istqb.org/?sdm_process_download=1&download_id=9561';
@@ -56,9 +57,9 @@ const chapterOfLo = lo => lo.split('-')[1].split('.')[0];
 function loadProgress() {
   try {
     const saved = localStorage.getItem(STORE_KEY);
-    if (saved) return normalizeProgress(JSON.parse(saved));
+    if (saved) return sanitizeProgress(normalizeProgress(JSON.parse(saved)));
     const old = JSON.parse(localStorage.getItem(OLD_STORE_KEY) ?? 'null');
-    if (old) return normalizeProgress({learned: old.learned, answers: old.answers, exams: old.exams});
+    if (old) return sanitizeProgress(normalizeProgress({learned: old.learned, answers: old.answers, exams: old.exams}));
   } catch { /* storage unavailable or corrupt */ }
   return emptyProgress();
 }
@@ -68,6 +69,19 @@ function saveProgress() {
 }
 
 const MAX_TOASTS = 4;
+// Another tab saved: take over its progress, so that this tab does not overwrite it later.
+function followOtherTabs() {
+  const reload = () => {
+    try { if (!localStorage.getItem(STORE_KEY)) return; } catch { return; }
+    progress = loadProgress();
+    renderPlayer();
+    if (!$('view-home').hidden) renderHome();
+    if (!$('view-progress').hidden) renderProgress();
+    if (!$('view-learn').hidden) renderOutline();
+  };
+  window.addEventListener('storage', event => { if (event.key === STORE_KEY) reload(); });
+}
+
 function toast(icon, text, xp) {
   const node = el('div', {class: 'toast', role: 'status'}, el('span', {'aria-hidden': 'true', text: icon}), el('span', {text}), xp ? el('span', {class: 'xp', text: `+${xp} XP`}) : null);
   $('toasts').append(node);
@@ -232,7 +246,9 @@ function renderHome() {
         el('h1', {id: 'home-heading', text: 'Level up for the AI Testing exam'}),
         el('p', {text: 'Bite-size lessons, quick quizzes and a real exam rehearsal. Earn XP, keep your streak, collect badges – and every answer is backed by the official syllabus.'}),
         el('div', {class: 'actions'},
-          el('a', {class: 'button sun big', href: `#learn/${next.lo}`}, learned ? `Continue: ${next.lo}` : 'Start lesson 1', ' →'),
+          learned === lessons.length
+            ? el('a', {class: 'button sun big', href: '#exam'}, 'Take a practice exam →')
+            : el('a', {class: 'button sun big', href: `#learn/${next.lo}`}, learned ? `Continue: ${next.lo}` : 'Start lesson 1', ' →'),
           el('a', {class: 'button ghost', href: '#quiz'}, '⚡ Quick quiz'))),
       el('img', {src: 'img/ora.svg', alt: 'Ora, the test-oracle owl mascot', width: '240', height: '260'})),
     el('div', {class: 'home-grid'},
@@ -295,8 +311,6 @@ function citationBlock(cite) {
     const check = quoteIsOnPage(state.syllabus, cite);
     if (!cite.general) block.append(' ', el('span', {class: `badge ${check.ok ? 'ok' : 'fail'}`, text: check.ok ? 'Verified in your PDF' : 'Not found in your PDF'}));
     block.append(' ', el('button', {type: 'button', class: 'linkish', onclick: () => showPage(cite.page, cite.general ? null : cite.quote, label)}, 'Show the page'));
-  } else {
-    block.append(' ', el('span', {class: 'notice', text: '(add the syllabus PDF to see the original page)'}));
   }
   return block;
 }
@@ -362,6 +376,7 @@ function renderOutline() {
 
 function confusionTrainer() {
   const inputs = {};
+  let solved = false;
   const output = el('ul', {class: 'metrics'});
   const feedback = el('p', {'aria-live': 'polite'});
   const show = value => (value === null ? 'n/a' : `${value}`);
@@ -379,7 +394,11 @@ function confusionTrainer() {
     }
   };
   const field = (key, label, value) => {
-    inputs[key] = el('input', {type: 'number', min: '0', step: '1', value: String(value), id: `cm-${key}`, oninput: update});
+    inputs[key] = el('input', {type: 'number', min: '0', step: '1', value: String(value), id: `cm-${key}`, oninput: () => {
+      challenge.hidden = true; // changing the counts ends the challenge
+      output.hidden = false;
+      update();
+    }});
     return el('label', {for: `cm-${key}`}, label, inputs[key]);
   };
   const precisionGuess = el('input', {type: 'number', step: '0.1', id: 'guess-precision'});
@@ -390,11 +409,15 @@ function confusionTrainer() {
       el('label', {for: 'guess-precision'}, 'Precision %', precisionGuess),
       el('label', {for: 'guess-recall'}, 'Recall %', recallGuess),
       el('button', {type: 'button', class: 'button', onclick: () => {
+        if (solved) return;
         const metrics = confusionMetrics(read());
         const close = (guess, actual) => actual !== null && guess !== '' && Math.abs(Number(guess) - actual) <= 0.5;
         if (close(precisionGuess.value, metrics.precision) && close(recallGuess.value, metrics.recall)) {
-          progress.trainer += 1;
-          gain(`trainer:${Date.now()}`, XP.trainer, 'Matrix solved');
+          solved = true;
+          // Each matrix pays once.
+          const key = `trainer:${Object.values(read()).join('-')}`;
+          if (!progress.rewarded[key]) progress.trainer += 1;
+          gain(key, XP.trainer, 'Matrix solved');
           feedback.textContent = `🎉 Spot on! Precision ${metrics.precision}%, recall ${metrics.recall}%.`;
           output.hidden = false;
           update();
@@ -413,6 +436,7 @@ function confusionTrainer() {
     feedback.textContent = '';
     output.hidden = true;
     challenge.hidden = false;
+    solved = false;
     precisionGuess.focus();
   };
   const grid = el('div', {class: 'matrix'},
@@ -544,12 +568,14 @@ function focusQuestion(area) {
 
 // `onAnswer` receives an option index, or a list of indexes for a "choose TWO" question.
 // With feedback, the answer is final; without it (exam), it can be changed.
+let cardCount = 0;
 function questionCard(question, {onAnswer, showFeedback = true, chosen} = {}) {
+  const group = `opt-${++cardCount}`; // unique, so the same question open in quiz and exam stays independent
   const multi = isMulti(question);
   const picked = new Set([].concat(chosen ?? []));
   const feedback = el('div', {class: 'feedback', 'aria-live': 'polite'});
   const right = [].concat(question.answer);
-  const inputs = question.options.map((option, index) => el('input', {type: multi ? 'checkbox' : 'radio', name: `opt-${question.id}`, value: String(index), checked: picked.has(index)}));
+  const inputs = question.options.map((option, index) => el('input', {type: multi ? 'checkbox' : 'radio', name: group, value: String(index), checked: picked.has(index)}));
   const optionNodes = question.options.map((option, index) => el('label', {class: 'option'}, inputs[index], el('span', {class: 'key', 'aria-hidden': 'true', text: 'ABCDE'[index]}), el('span', {text: option})));
   const value = () => (multi ? [...picked].sort() : [...picked][0]);
   const limit = () => inputs.forEach((input, index) => { if (multi) input.disabled = picked.size >= right.length && !picked.has(index); });
@@ -589,19 +615,49 @@ function questionCard(question, {onAnswer, showFeedback = true, chosen} = {}) {
     feedback);
 }
 
-function startQuiz(pool, label) {
-  location.hash = 'quiz';
+// A short round prefers questions that were not answered correctly yet.
+function chooseRound(pool, size, random) {
+  const mastered = question => Boolean(progress.answers[question.id]?.everCorrect);
+  const mixed = shuffle(pool, random);
+  return size ? shuffle([...mixed.filter(question => !mastered(question)), ...mixed.filter(mastered)].slice(0, size), random) : mixed;
+}
+
+function clearSavedQuiz() {
+  try { localStorage.removeItem(QUIZ_KEY); } catch { /* storage unavailable */ }
+}
+function resumeQuiz() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(QUIZ_KEY) ?? 'null');
+    if (!saved) return;
+    const order = saved.ids.map(id => questions.find(question => question.id === id));
+    const numbers = [saved.position, saved.correct, saved.combo, saved.best];
+    if (order.length && order.every(Boolean) && numbers.every(value => Number.isInteger(value) && value >= 0) && saved.position < order.length) {
+      startQuiz(order, String(saved.label), {saved});
+      return;
+    }
+  } catch { /* unreadable: start fresh */ }
+  clearSavedQuiz();
+}
+
+function startQuiz(pool, label, {size = 0, saved = null} = {}) {
+  if (!saved) location.hash = 'quiz';
   const area = $('quiz-area');
   if (!pool.length) {
     fill(area, el('div', {class: 'card'}, el('p', {class: 'notice', text: '🎉 Nothing to review here – no missed questions in this set. Pick another one!'})));
     return;
   }
   const random = seededRandom(Date.now());
-  const order = shuffle(pool, random).map(question => shuffleOptions(question, random));
-  let position = 0;
-  let correct = 0;
-  let combo = 0;
-  let best = 0;
+  const order = (saved ? pool : chooseRound(pool, size, random)).map(question => shuffleOptions(question, random));
+  let position = saved?.position ?? 0;
+  let correct = saved?.correct ?? 0;
+  let combo = saved?.combo ?? 0;
+  let best = saved?.best ?? 0;
+  // Kept in this browser, so a reload continues with the next open question.
+  const save = next => {
+    if (next >= order.length) { clearSavedQuiz(); return; }
+    try { localStorage.setItem(QUIZ_KEY, JSON.stringify({ids: order.map(question => question.id), label, position: next, correct, combo, best})); } catch { /* private mode */ }
+  };
+  save(position);
   const show = () => {
     if (position >= order.length) {
       const earnedStars = stars(correct, order.length);
@@ -613,7 +669,7 @@ function startQuiz(pool, label) {
         el('p', {class: 'notice', text: earnedStars === 3 ? 'Flawless – the owl approves!' : earnedStars === 2 ? 'Great run! Review the misses and go for three stars.' : 'Every miss is a lesson. Try "only questions I got wrong" next.'}),
         el('p', {text: `Best combo: ${best} 🔥`}),
         el('div', {class: 'lesson-actions', style: 'justify-content:center'},
-          el('button', {type: 'button', class: 'button', onclick: () => startQuiz(pool, label)}, 'Play again'),
+          el('button', {type: 'button', class: 'button', onclick: () => startQuiz(pool, label, {size})}, 'Play again'),
           el('a', {class: 'button ghost', href: '#home'}, 'Back to base camp'))));
       return;
     }
@@ -637,6 +693,7 @@ function startQuiz(pool, label) {
         }
         comboBadge.textContent = `Combo ×${combo} 🔥`;
         comboBadge.className = `combo${combo >= 3 ? ' hot' : ''}`;
+        save(position + 1);
         next.disabled = false;
         next.focus();
       }}),
@@ -652,7 +709,7 @@ function setupQuiz() {
   $('quiz-start').addEventListener('click', () => {
     let pool = select.value === 'all' ? questions : questions.filter(question => chapterOf(question) === select.value);
     if ($('quiz-missed').checked) pool = pool.filter(question => progress.answers[question.id]?.correct === false);
-    startQuiz(pool, select.value === 'all' ? 'All chapters' : `Chapter ${select.value}`);
+    startQuiz(pool, select.value === 'all' ? 'All chapters' : `Chapter ${select.value}`, {size: Number($('quiz-size').value)});
   });
 }
 
@@ -719,11 +776,27 @@ function startExam(saved = null) {
     }, {once: true});
     dialog.showModal();
   };
+  const quit = () => {
+    const dialog = $('quit-dialog');
+    dialog.returnValue = '';
+    dialog.addEventListener('close', () => {
+      if (dialog.returnValue !== 'quit' || finished) return;
+      finished = true;
+      clearInterval(examTimer);
+      clearSavedExam();
+      fill(area);
+      $('exam-intro').hidden = false;
+      window.scrollTo(0, 0);
+      focusHeading($('exam-heading'));
+    }, {once: true});
+    dialog.showModal();
+  };
   let finished = false;
   const finish = () => {
     if (finished) return;
     finished = true;
     clearInterval(examTimer);
+    if ($('quit-dialog').open) $('quit-dialog').close('stay');
     if ($('submit-dialog').open) $('submit-dialog').close('submit');
     const result = score(exam, answers);
     clearSavedExam();
@@ -776,7 +849,7 @@ function startExam(saved = null) {
     const grid = el('div', {class: 'exam-grid', role: 'navigation', 'aria-label': 'Questions'},
       ...exam.map((_, index) => el('button', {type: 'button', class: isDone(index) ? 'answered' : undefined, 'aria-current': index === position ? 'true' : undefined, 'aria-label': `Question ${index + 1}${isDone(index) ? ', answered' : ''}`, onclick: () => go(index)}, String(index + 1))));
     fill(area, 
-      el('div', {class: 'exam-top'}, counter, timer),
+      el('div', {class: 'exam-top'}, counter, el('span', {class: 'exam-side'}, el('button', {type: 'button', class: 'linkish', onclick: quit}, 'Quit exam'), timer)),
       grid,
       questionCard(question, {showFeedback: false, chosen: answers[position], onAnswer: choice => {
         answers[position] = choice;
@@ -970,7 +1043,9 @@ function start() {
   });
   setupQuiz();
   window.addEventListener('hashchange', route);
+  followOtherTabs();
   renderPlayer();
+  resumeQuiz();
   const savedExam = loadSavedExam();
   if (savedExam) startExam(savedExam);
   route();
