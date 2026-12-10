@@ -14,5 +14,9 @@ await cp(path.join(root, 'content'), path.join(dist, 'content'), {recursive: tru
 for (const file of ['pdf.min.mjs', 'pdf.worker.min.mjs']) {
   await cp(path.join(root, 'node_modules', 'pdfjs-dist', 'build', file), path.join(dist, 'vendor', file));
 }
+await mkdir(path.join(dist, 'fonts'), {recursive: true});
+for (const [pkg, file] of [['fredoka', 'fredoka-latin-wght-normal.woff2'], ['nunito', 'nunito-latin-wght-normal.woff2']]) {
+  await cp(path.join(root, 'node_modules', '@fontsource-variable', pkg, 'files', file), path.join(dist, 'fonts', file));
+}
 await writeFile(path.join(dist, 'robots.txt'), 'User-agent: *\nAllow: /\n');
 console.log('Built dist/');

@@ -1,26 +1,30 @@
-// CT-AI Study Desk – browser app. No framework, no build step beyond copying files.
+// CT-AI Quest – browser app. No framework; ES modules loaded directly.
 import {lessons, questions, allChapters} from './content/index.js';
 import {parseSyllabus, quoteIsOnPage, pageText, normalizeForMatch, EXPECTED} from './src/syllabus.js';
 import {extractPages} from './src/pdf-text.js';
 import {createIndex} from './src/retrieval.js';
-import {answerQuestion, citationLabel, toSource, validateExplanation} from './src/answer.js';
-import {confusionMetrics, randomMatrix, LOGIC_GATES, trainPerceptron, predict} from './src/trainers.js';
+import {answerQuestion, toSource, validateExplanation} from './src/answer.js';
+import {confusionMetrics, randomMatrix, LOGIC_GATES, trainPerceptron, predict, seededRandom} from './src/trainers.js';
 import {buildExam, score, chapterOf, PASS_MARK, shuffle} from './src/exam.js';
-import {seededRandom} from './src/trainers.js';
+import {XP, DAILY_GOAL, RANKS, emptyProgress, normalizeProgress, award, rankFor, streak, todayXp, chapterStats, badges, stars} from './src/game.js';
 
 const CHAPTER_TITLES = {
   1: 'Introduction to AI',
-  2: 'Quality characteristics for AI-based systems',
+  2: 'Quality characteristics',
   3: 'Machine learning',
   4: 'Testing AI-based systems',
-  5: 'Input data testing for ML systems',
-  6: 'Model testing for ML systems',
+  5: 'Input data testing',
+  6: 'Model testing',
   7: 'ML development testing',
 };
-const STORE_KEY = 'ctai-study-desk-v1';
+const CHAPTER_EMOJI = {1: '🤖', 2: '💎', 3: '⚙️', 4: '🧭', 5: '🗂️', 6: '🔬', 7: '🚀'};
+const STORE_KEY = 'ctai-quest-v2';
+const OLD_STORE_KEY = 'ctai-study-desk-v1';
+const SAMPLE_QUESTIONS = ['What is a metamorphic relation?', 'Data drift vs concept drift', 'How does RAG differ from fine-tuning?', 'What is shadow testing?', 'Explain 3.3.1'];
 const state = {syllabus: null, index: null, explainAvailable: false, currentLesson: lessons[0].lo};
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// ---------- tiny DOM helpers ----------
+// ---------- DOM helpers ----------
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(attrs)) {
@@ -37,50 +41,193 @@ function el(tag, attrs = {}, ...children) {
   return node;
 }
 const $ = id => document.getElementById(id);
+// replaceChildren() would print "null" for skipped optional parts, so drop them first.
+const fill = (node, ...children) => node.replaceChildren(...children.flat().filter(child => child !== null && child !== undefined && child !== false));
+const chapterOfLo = lo => lo.split('-')[1].split('.')[0];
 
-// ---------- progress (this browser only) ----------
+// ---------- progress & rewards ----------
 function loadProgress() {
   try {
-    const value = JSON.parse(localStorage.getItem(STORE_KEY) ?? 'null');
-    if (value && typeof value === 'object') return {learned: {}, answers: {}, exams: [], ...value};
+    const saved = localStorage.getItem(STORE_KEY);
+    if (saved) return normalizeProgress(JSON.parse(saved));
+    const old = JSON.parse(localStorage.getItem(OLD_STORE_KEY) ?? 'null');
+    if (old) return normalizeProgress({learned: old.learned, answers: old.answers, exams: old.exams});
   } catch { /* storage unavailable or corrupt */ }
-  return {learned: {}, answers: {}, exams: []};
+  return emptyProgress();
 }
 let progress = loadProgress();
 function saveProgress() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(progress)); } catch { /* private mode: keep in memory */ }
 }
-function recordAnswer(question, choice) {
-  progress.answers[question.id] = {correct: choice === question.answer, at: Date.now()};
+
+function toast(icon, text, xp) {
+  const node = el('div', {class: 'toast', role: 'status'}, el('span', {'aria-hidden': 'true', text: icon}), el('span', {text}), xp ? el('span', {class: 'xp', text: `+${xp} XP`}) : null);
+  $('toasts').append(node);
+  setTimeout(() => node.remove(), 3200);
+}
+
+// Awards XP once per key, then announces rank-ups and newly earned badges.
+function gain(key, amount, label) {
+  const before = rankFor(progress.xp).level;
+  const got = award(progress, key, amount);
+  if (got) toast('✨', label, got);
+  const after = rankFor(progress.xp);
+  if (after.level > before) {
+    toast(after.emoji, `Level up! You are now a ${after.name}`);
+    confetti(160);
+  }
+  checkBadges();
   saveProgress();
+  renderPlayer();
+  return got;
+}
+
+function checkBadges() {
+  for (const badge of badges(progress, allChapters)) {
+    const key = `badge:${badge.id}`;
+    if (badge.earned && !progress.rewarded[key]) {
+      progress.rewarded[key] = true;
+      toast(badge.emoji, `Badge unlocked: ${badge.name}`);
+      confetti(90);
+    }
+  }
+}
+
+function recordAnswer(question, choice) {
+  const correct = choice === question.answer;
+  const previous = progress.answers[question.id];
+  progress.answers[question.id] = {correct, everCorrect: Boolean(previous?.everCorrect || correct), at: Date.now()};
+  saveProgress();
+  if (correct) gain(`q:${question.id}`, XP.firstCorrect, 'Correct answer');
+}
+
+// ---------- confetti ----------
+function confetti(count = 120) {
+  if (reducedMotion) return;
+  const canvas = $('confetti');
+  const context = canvas.getContext('2d');
+  canvas.width = innerWidth;
+  canvas.height = innerHeight;
+  const colours = ['#6d28d9', '#db2777', '#f97316', '#fbbf24', '#14b8a6', '#2563eb', '#22c55e'];
+  const pieces = Array.from({length: count}, () => ({
+    x: innerWidth / 2 + (Math.random() - .5) * 200, y: innerHeight * .35,
+    vx: (Math.random() - .5) * 14, vy: -Math.random() * 13 - 4, size: 6 + Math.random() * 6,
+    rotation: Math.random() * 6, spin: (Math.random() - .5) * .3, colour: colours[Math.floor(Math.random() * colours.length)],
+  }));
+  let frame = 0;
+  const tick = () => {
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    for (const piece of pieces) {
+      piece.vy += .35;
+      piece.x += piece.vx;
+      piece.y += piece.vy;
+      piece.rotation += piece.spin;
+      context.save();
+      context.translate(piece.x, piece.y);
+      context.rotate(piece.rotation);
+      context.fillStyle = piece.colour;
+      context.fillRect(-piece.size / 2, -piece.size / 3, piece.size, piece.size * .66);
+      context.restore();
+    }
+    if (++frame < 140) requestAnimationFrame(tick);
+    else context.clearRect(0, 0, canvas.width, canvas.height);
+  };
+  requestAnimationFrame(tick);
+}
+
+// ---------- player card ----------
+function renderPlayer() {
+  const rank = rankFor(progress.xp);
+  const days = streak(progress);
+  fill($('player'), 
+    el('div', {class: 'rank'}, el('span', {'aria-hidden': 'true', text: rank.emoji}), `Level ${rank.level} · ${rank.name}`),
+    el('p', {class: 'sub', text: rank.next ? `${rank.toNext} XP to ${rank.next.name}` : 'Top rank reached – go book that exam!'}),
+    el('div', {class: 'xpbar', role: 'progressbar', 'aria-label': 'Progress to next level', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(rank.ratio * 100))}, el('span', {style: `width:${Math.round(rank.ratio * 100)}%`})),
+    el('div', {class: 'statrow'},
+      el('div', {class: 'stat'}, el('strong', {text: String(progress.xp)}), 'XP'),
+      el('div', {class: 'stat'}, el('strong', {text: `${days}`}), days === 1 ? 'day streak 🔥' : 'days streak 🔥'),
+      el('div', {class: 'stat'}, el('strong', {text: `${badges(progress, allChapters).filter(badge => badge.earned).length}`}), 'badges')));
 }
 
 // ---------- routing ----------
-const VIEWS = ['learn', 'ask', 'quiz', 'exam', 'glossary', 'progress'];
+const VIEWS = ['home', 'learn', 'ask', 'quiz', 'exam', 'glossary', 'progress'];
 function route() {
   const [view, arg] = location.hash.replace('#', '').split('/');
-  const current = VIEWS.includes(view) ? view : 'learn';
+  const current = VIEWS.includes(view) ? view : 'home';
   for (const name of VIEWS) $(`view-${name}`).hidden = name !== current;
   for (const link of document.querySelectorAll('.tabs a')) {
     if (link.dataset.view === current) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
+  if (current === 'home') renderHome();
   if (current === 'learn') {
     if (arg && lessons.some(lesson => lesson.lo === arg)) state.currentLesson = arg;
     renderLearn();
   }
   if (current === 'glossary') renderGlossary();
   if (current === 'progress') renderProgress();
-  if (current === 'ask') $('ask-input').focus();
+  if (current === 'ask') renderChips();
+}
+
+function nextLesson() {
+  return lessons.find(lesson => !progress.learned[lesson.lo]) ?? lessons[0];
+}
+
+// ---------- Base camp ----------
+function renderHome() {
+  const rank = rankFor(progress.xp);
+  const today = todayXp(progress);
+  const goalPercent = Math.min(100, Math.round(today / DAILY_GOAL * 100));
+  const learned = Object.keys(progress.learned).filter(lo => progress.learned[lo]).length;
+  const next = nextLesson();
+  const stats = chapterStats(progress, allChapters);
+  const earned = badges(progress, allChapters);
+  const greeting = learned === 0 ? 'Hoo-hoo! Ready for your first lesson?' : goalPercent >= 100 ? 'Daily goal done – you\'re on fire!' : `Welcome back, ${rank.name}!`;
+  fill($('home-area'), 
+    el('section', {class: 'hero'},
+      el('div', {},
+        el('p', {class: 'speech', text: greeting}),
+        el('p', {class: 'eyebrow', text: 'ISTQB CT-AI · syllabus v2.0'}),
+        el('h1', {id: 'home-heading', text: 'Level up for the AI Testing exam'}),
+        el('p', {text: 'Bite-size lessons, quick quizzes and a real exam rehearsal. Earn XP, keep your streak, collect badges – and every answer is backed by the official syllabus.'}),
+        el('div', {class: 'actions'},
+          el('a', {class: 'button sun big', href: `#learn/${next.lo}`}, learned ? `Continue: ${next.lo}` : 'Start lesson 1', ' →'),
+          el('a', {class: 'button ghost', href: '#quiz'}, '⚡ Quick quiz'))),
+      el('img', {src: 'img/ora.svg', alt: 'Ora, the test-oracle owl mascot', width: '240', height: '260'})),
+    el('div', {class: 'home-grid'},
+      el('section', {class: 'card goal', 'aria-label': 'Daily goal'},
+        el('div', {class: 'ring', style: `--p:${goalPercent};--ring:#f97316`}, el('span', {text: `${goalPercent}%`})),
+        el('div', {}, el('h2', {text: 'Daily goal'}), el('p', {class: 'notice', text: `${today} / ${DAILY_GOAL} XP today`}), el('p', {}, `🔥 ${streak(progress)}-day streak`))),
+      el('section', {class: 'card goal', 'aria-label': 'Level'},
+        el('div', {class: 'ring', style: `--p:${Math.round(rank.ratio * 100)}`}, el('span', {text: rank.emoji})),
+        el('div', {}, el('h2', {text: `Level ${rank.level}`}), el('p', {class: 'notice', text: rank.name}), el('p', {text: rank.next ? `${rank.toNext} XP to ${rank.next.name}` : 'Max level!'}))),
+      el('section', {class: 'card', 'aria-label': 'Lessons learned'},
+        el('h2', {text: 'Lessons'}), el('p', {class: 'big-number', text: `${learned}/${lessons.length}`}), el('p', {class: 'notice', text: 'learning objectives mastered'}))),
+    el('section', {class: 'card'},
+      el('h2', {text: '🗺️ Your quest map'}),
+      el('p', {class: 'notice', text: 'Seven chapters. Learn every lesson and master every question to crown a chapter.'}),
+      el('div', {class: 'map'}, ...stats.map(item => {
+        const chapterLessons = allChapters.find(chapter => chapter.chapter === item.chapter).lessons;
+        const firstOpen = chapterLessons.find(lesson => !progress.learned[lesson.lo]) ?? chapterLessons[0];
+        const percent = Math.round(item.mastery * 100);
+        return el('button', {type: 'button', class: 'island', 'data-ch': item.chapter, onclick: () => { location.hash = `learn/${firstOpen.lo}`; }},
+          percent === 100 ? el('span', {class: 'crown', 'aria-label': 'Chapter mastered', text: '👑'}) : null,
+          el('span', {class: 'num', text: item.chapter}),
+          el('h3', {text: `${CHAPTER_EMOJI[item.chapter]} ${CHAPTER_TITLES[item.chapter]}`}),
+          el('span', {class: 'meter', 'aria-hidden': 'true'}, el('span', {style: `width:${percent}%`})),
+          el('small', {text: `${item.learned}/${item.lessons} lessons · ${item.mastered}/${item.questions} questions · ${percent}%`}));
+      }))),
+    el('section', {class: 'card'},
+      el('h2', {text: '🏅 Badges'}),
+      el('div', {class: 'shelf', role: 'list'}, ...earned.map(badge => el('span', {role: 'listitem', class: badge.earned ? '' : 'off', title: `${badge.name}${badge.earned ? '' : ` – ${badge.hint}`}`, 'aria-label': `${badge.name}: ${badge.earned ? 'earned' : 'locked'}`, text: badge.emoji}))),
+      el('p', {}, el('a', {href: '#progress'}, 'See all trophies →'))));
 }
 
 // ---------- citations ----------
 function citationBlock(cite) {
   const section = state.syllabus?.sections.find(item => item.id === cite.section);
   const label = `§${cite.section}${section ? ` ${section.title}` : ''}, p. ${cite.page}`;
-  const block = el('div', {class: 'cite'},
-    el('strong', {text: 'Syllabus: '}), label, el('br'),
-    el('q', {text: cite.quote}));
+  const block = el('div', {class: 'cite'}, el('strong', {text: '📜 Syllabus: '}), label, el('br'), el('q', {text: cite.quote}));
   if (state.syllabus) {
     const check = quoteIsOnPage(state.syllabus, cite);
     block.append(' ', el('span', {class: `badge ${check.ok ? 'ok' : 'fail'}`, text: check.ok ? 'Verified in your PDF' : 'Not found in your PDF'}),
@@ -93,22 +240,16 @@ function citationBlock(cite) {
 
 function highlight(text, phrase) {
   const container = el('pre', {tabindex: '0', 'aria-label': 'Syllabus page text'});
-  if (!phrase) {
-    container.textContent = text;
-    return container;
-  }
-  // Map normalised positions back onto the original text to mark the quote.
-  const needle = normalizeForMatch(phrase);
+  const needle = phrase ? normalizeForMatch(phrase) : '';
   const map = [];
   let flat = '';
   for (let index = 0; index < text.length; index++) {
-    const piece = normalizeForMatch(text[index]);
-    for (const char of piece) {
+    for (const char of normalizeForMatch(text[index])) {
       flat += char;
       map.push(index);
     }
   }
-  const at = flat.indexOf(needle);
+  const at = needle ? flat.indexOf(needle) : -1;
   if (at < 0) {
     container.textContent = text;
     return container;
@@ -120,74 +261,102 @@ function highlight(text, phrase) {
 }
 
 function showPage(page, quote, label) {
-  const text = `${pageText(state.syllabus.pages, page)}\n${quote && !normalizeForMatch(pageText(state.syllabus.pages, page)).includes(normalizeForMatch(quote)) ? pageText(state.syllabus.pages, page + 1) : ''}`.trim();
+  const current = pageText(state.syllabus.pages, page);
+  const spills = quote && !normalizeForMatch(current).includes(normalizeForMatch(quote));
+  const text = `${current}\n${spills ? pageText(state.syllabus.pages, page + 1) : ''}`.trim();
   $('source-title').textContent = label;
-  $('source-body').replaceChildren(el('p', {class: 'notice', text: `Text of page ${page} from your copy of the official syllabus.`}), highlight(text, quote));
+  fill($('source-body'), el('p', {class: 'notice', text: `Page ${page} from your copy of the official syllabus.`}), highlight(text, quote));
   $('source-dialog').showModal();
 }
 
 // ---------- Learn ----------
-function objectiveText(lo) {
-  return state.syllabus?.objectives.find(item => item.id === lo)?.text;
-}
-function kLevel(lo) {
-  return state.syllabus?.objectives.find(item => item.id === lo)?.level ?? (questions.some(q => q.lo === lo && q.k3) ? 'K3' : 'K2');
-}
+const objectiveText = lo => state.syllabus?.objectives.find(item => item.id === lo)?.text;
+const kLevel = lo => state.syllabus?.objectives.find(item => item.id === lo)?.level ?? (questions.some(question => question.lo === lo && question.k3) ? 'K3' : 'K2');
 
 function renderOutline() {
   const outline = $('outline');
-  outline.replaceChildren();
+  fill(outline, );
   for (const chapter of allChapters) {
-    outline.append(el('h2', {text: `${chapter.chapter}. ${CHAPTER_TITLES[chapter.chapter]}`}));
+    const group = el('div', {'data-ch': chapter.chapter});
+    group.append(el('h2', {'data-n': chapter.chapter, text: CHAPTER_TITLES[chapter.chapter]}));
     for (const lesson of chapter.lessons) {
-      outline.append(el('button', {
+      group.append(el('button', {
         type: 'button', class: progress.learned[lesson.lo] ? 'done' : undefined,
         'aria-current': lesson.lo === state.currentLesson ? 'true' : undefined,
         onclick: () => { location.hash = `learn/${lesson.lo}`; },
-      }, el('span', {text: lesson.lo.replace('AI-', '')}), el('span', {text: lesson.title})));
+      }, el('span', {class: 'id', text: lesson.lo.replace('AI-', '')}), el('span', {text: lesson.title})));
     }
+    outline.append(group);
   }
+  outline.querySelector('[aria-current="true"]')?.scrollIntoView({block: 'nearest'});
 }
 
 function confusionTrainer() {
   const inputs = {};
   const output = el('ul', {class: 'metrics'});
-  const task = el('p');
+  const feedback = el('p', {'aria-live': 'polite'});
+  const show = value => (value === null ? 'n/a' : `${value}`);
+  const read = () => Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, Number(input.value)]));
   const update = () => {
     try {
-      const metrics = confusionMetrics(Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, Number(input.value)])));
-      const show = value => (value === null ? 'n/a' : `${value}`);
-      output.replaceChildren(
+      const metrics = confusionMetrics(read());
+      fill(output, 
         el('li', {}, 'Accuracy', el('strong', {text: `${show(metrics.accuracy)}%`})),
         el('li', {}, 'Precision', el('strong', {text: `${show(metrics.precision)}%`})),
         el('li', {}, 'Recall', el('strong', {text: `${show(metrics.recall)}%`})),
         el('li', {}, 'F1-score', el('strong', {text: show(metrics.f1)})));
     } catch (error) {
-      output.replaceChildren(el('li', {text: error.message}));
+      fill(output, el('li', {text: error.message}));
     }
   };
   const field = (key, label, value) => {
     inputs[key] = el('input', {type: 'number', min: '0', step: '1', value: String(value), id: `cm-${key}`, oninput: update});
     return el('label', {for: `cm-${key}`}, label, inputs[key]);
   };
-  const grid = el('div', {class: 'matrix'},
-    el('span'), el('strong', {text: 'Actual positive'}), el('strong', {text: 'Actual negative'}),
-    el('strong', {text: 'Predicted positive'}), field('tp', 'TP', 40), field('fp', 'FP', 10),
-    el('strong', {text: 'Predicted negative'}), field('fn', 'FN', 20), field('tn', 'TN', 30));
+  const precisionGuess = el('input', {type: 'number', step: '0.1', id: 'guess-precision'});
+  const recallGuess = el('input', {type: 'number', step: '0.1', id: 'guess-recall'});
+  const challenge = el('div', {hidden: true},
+    el('p', {}, el('strong', {text: 'Challenge: '}), 'work out precision and recall (in %) for the matrix above, then check.'),
+    el('div', {class: 'guess'},
+      el('label', {for: 'guess-precision'}, 'Precision %', precisionGuess),
+      el('label', {for: 'guess-recall'}, 'Recall %', recallGuess),
+      el('button', {type: 'button', class: 'button', onclick: () => {
+        const metrics = confusionMetrics(read());
+        const close = (guess, actual) => actual !== null && guess !== '' && Math.abs(Number(guess) - actual) <= 0.5;
+        if (close(precisionGuess.value, metrics.precision) && close(recallGuess.value, metrics.recall)) {
+          progress.trainer += 1;
+          gain(`trainer:${Date.now()}`, XP.trainer, 'Matrix solved');
+          feedback.textContent = `🎉 Spot on! Precision ${metrics.precision}%, recall ${metrics.recall}%.`;
+          output.hidden = false;
+          update();
+          confetti(70);
+        } else {
+          feedback.textContent = '🤔 Not quite. Precision = TP / (TP + FP); recall = TP / (TP + FN). Try again, or reveal the answer.';
+        }
+      }}, 'Check'),
+      el('button', {type: 'button', class: 'button ghost', onclick: () => { output.hidden = false; update(); }}, 'Reveal')),
+    feedback);
   const practise = () => {
     const matrix = randomMatrix();
     for (const [key, value] of Object.entries(matrix)) inputs[key].value = String(value);
-    task.textContent = `Try it yourself first: calculate precision and recall for TP ${matrix.tp}, FP ${matrix.fp}, FN ${matrix.fn}, TN ${matrix.tn}, then check the results below.`;
+    precisionGuess.value = '';
+    recallGuess.value = '';
+    feedback.textContent = '';
     output.hidden = true;
-    reveal.hidden = false;
+    challenge.hidden = false;
+    precisionGuess.focus();
   };
-  const reveal = el('button', {type: 'button', class: 'button ghost', hidden: true, onclick: () => { output.hidden = false; reveal.hidden = true; update(); }}, 'Show the answer');
+  const grid = el('div', {class: 'matrix'},
+    el('span'), el('strong', {text: 'Actual +'}), el('strong', {text: 'Actual −'}),
+    el('strong', {text: 'Predicted +'}), field('tp', 'TP', 40), field('fp', 'FP', 10),
+    el('strong', {text: 'Predicted −'}), field('fn', 'FN', 20), field('tn', 'TN', 30));
   update();
   return el('section', {class: 'trainer', 'aria-labelledby': 'cm-title'},
-    el('h3', {id: 'cm-title', text: 'Trainer: confusion-matrix calculator'}),
-    el('p', {text: 'Change the counts and watch the metrics. Then practise with random matrices.'}),
-    grid, output, task,
-    el('div', {class: 'lesson-actions'}, el('button', {type: 'button', class: 'button', onclick: practise}, 'New practice matrix'), reveal));
+    el('h3', {id: 'cm-title', text: '🧮 Trainer: confusion-matrix calculator'}),
+    el('p', {text: `Change the counts and watch the metrics move. Then take a challenge round: +${XP.trainer} XP for each one you solve.`}),
+    grid, output,
+    el('div', {class: 'lesson-actions'}, el('button', {type: 'button', class: 'button sun', onclick: practise}, '🎲 New practice matrix')),
+    challenge);
 }
 
 function perceptronTrainer() {
@@ -199,15 +368,15 @@ function perceptronTrainer() {
     const table = el('table', {class: 'truth'},
       el('tr', {}, el('th', {text: 'x1'}), el('th', {text: 'x2'}), el('th', {text: 'target'}), el('th', {text: 'perceptron'})),
       ...rows.map(row => el('tr', {}, el('td', {text: row[0]}), el('td', {text: row[1]}), el('td', {text: row[2]}), el('td', {text: predict(result, row.slice(0, 2))}))));
-    log.replaceChildren(
+    fill(log, 
       el('p', {text: result.converged
-        ? `Learned ${select.value} in ${result.epochs} epoch(s): weights ${result.weights.join(', ')}, bias ${result.bias}.`
-        : `Did not converge after ${result.epochs} epochs – ${select.value} is not linearly separable, so a single-layer perceptron cannot learn it.`}),
+        ? `✅ Learned ${select.value} in ${result.epochs} epoch(s): weights ${result.weights.join(', ')}, bias ${result.bias}.`
+        : `❌ Did not converge after ${result.epochs} epochs – ${select.value} is not linearly separable, so a single-layer perceptron cannot learn it.`}),
       table);
   };
   return el('section', {class: 'trainer', 'aria-labelledby': 'pc-title'},
-    el('h3', {id: 'pc-title', text: 'Trainer: a perceptron learning a logic gate'}),
-    el('p', {text: 'A single neuron: weighted sum + bias, then a step function. Each epoch, wrong answers nudge the weights. Try XOR to see why deeper networks are needed.'}),
+    el('h3', {id: 'pc-title', text: '🧠 Trainer: a perceptron learning a logic gate'}),
+    el('p', {text: 'One neuron: weighted sum + bias, then a step function. Each epoch, wrong answers nudge the weights. Try XOR to see why deeper networks are needed.'}),
     el('div', {class: 'filters'}, el('label', {for: 'gate', text: 'Gate'}), select, el('button', {type: 'button', class: 'button', onclick: run}, 'Train')),
     log);
 }
@@ -215,33 +384,38 @@ function perceptronTrainer() {
 function renderLearn() {
   renderOutline();
   const lesson = lessons.find(item => item.lo === state.currentLesson) ?? lessons[0];
+  const chapter = chapterOfLo(lesson.lo);
   const level = kLevel(lesson.lo);
   const statement = objectiveText(lesson.lo);
   const index = lessons.indexOf(lesson);
+  const learned = Boolean(progress.learned[lesson.lo]);
   const article = $('lesson');
-  article.replaceChildren(
+  article.setAttribute('data-ch', chapter);
+  fill(article, 
     el('div', {class: 'meta'},
+      el('span', {class: 'pill ch', text: `${CHAPTER_EMOJI[chapter]} Chapter ${chapter}`}),
       el('span', {class: 'pill', text: lesson.lo}),
-      el('span', {class: `pill${level === 'K3' ? ' k3' : ''}`, text: level === 'K3' ? 'K3 – apply / calculate' : `${level} – understand`}),
-      el('span', {class: 'pill', text: `Chapter ${lesson.lo.split('-')[1].split('.')[0]}`})),
+      el('span', {class: `pill${level === 'K3' ? ' k3' : ''}`, text: level === 'K3' ? 'K3 · apply / calculate' : `${level} · understand`})),
     el('h2', {text: lesson.title}),
-    statement ? el('p', {class: 'notice'}, el('strong', {text: 'Learning objective: '}), statement) : null,
-    el('p', {text: lesson.plain}),
-    el('ul', {}, ...lesson.points.map(point => el('li', {text: point}))),
-    el('div', {class: 'box'}, el('strong', {text: 'Example'}), lesson.example),
-    el('div', {class: 'box'}, el('strong', {text: 'Remember'}), lesson.remember),
+    statement ? el('p', {class: 'objective'}, el('strong', {text: 'Learning objective: '}), statement) : null,
+    el('p', {class: 'plain', text: lesson.plain}),
+    el('ul', {class: 'points'}, ...lesson.points.map(point => el('li', {text: point}))),
+    el('div', {class: 'tiles'},
+      el('div', {class: 'box'}, el('strong', {text: '💡 Example'}), lesson.example),
+      el('div', {class: 'box remember'}, el('strong', {text: '🧠 Remember'}), lesson.remember)),
     citationBlock(lesson.cite),
     lesson.lo === 'AI-3.3.1' ? confusionTrainer() : null,
     lesson.lo === 'AI-3.4.1' ? perceptronTrainer() : null,
     el('div', {class: 'lesson-actions'},
-      el('button', {type: 'button', class: progress.learned[lesson.lo] ? 'button ghost' : 'button', onclick: () => {
-        progress.learned[lesson.lo] = !progress.learned[lesson.lo];
+      el('button', {type: 'button', class: learned ? 'button ghost' : 'button sun', onclick: () => {
+        progress.learned[lesson.lo] = !learned;
         saveProgress();
+        if (!learned) gain(`lesson:${lesson.lo}`, XP.lesson, `Lesson ${lesson.lo} learned`);
         renderLearn();
-      }}, progress.learned[lesson.lo] ? 'Marked as learned ✓' : 'Mark as learned'),
-      el('button', {type: 'button', class: 'button ghost', onclick: () => startQuiz(questions.filter(question => question.lo === lesson.lo), lesson.lo)}, `Practise ${lesson.lo}`),
+      }}, learned ? 'Learned ✓' : `Mark as learned (+${XP.lesson} XP)`),
+      el('button', {type: 'button', class: 'button ghost', onclick: () => startQuiz(questions.filter(question => question.lo === lesson.lo), lesson.lo)}, `⚡ Practise ${lesson.lo}`),
       index > 0 ? el('a', {class: 'button ghost', href: `#learn/${lessons[index - 1].lo}`}, '← Previous') : null,
-      index < lessons.length - 1 ? el('a', {class: 'button ghost', href: `#learn/${lessons[index + 1].lo}`}, 'Next →') : null));
+      index < lessons.length - 1 ? el('a', {class: 'button', href: `#learn/${lessons[index + 1].lo}`}, 'Next →') : null));
 }
 
 // ---------- Ask ----------
@@ -252,6 +426,10 @@ async function checkExplainService() {
   } catch {
     state.explainAvailable = false;
   }
+}
+
+function renderChips() {
+  fill($('ask-chips'), ...SAMPLE_QUESTIONS.map(question => el('button', {type: 'button', class: 'chip', onclick: () => { $('ask-input').value = question; renderAnswer(question); }}, question)));
 }
 
 function markSentences(text, highlights) {
@@ -269,26 +447,25 @@ function markSentences(text, highlights) {
 
 async function explain(question, passages, target, button) {
   button.disabled = true;
-  button.textContent = 'Explaining…';
+  button.textContent = 'Ora is thinking…';
+  const fallback = 'AI explanations are not available right now. The cited passages below are the answer.';
   try {
-    const response = await fetch('api/explain', {
-      method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({question, passages: passages.map(toSource)}),
-    });
+    const response = await fetch('api/explain', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({question, passages: passages.map(toSource)})});
     const data = await response.json();
     // Check again in the browser, against the same passages taken from the user's own PDF.
     const checked = data.status === 'explained' ? validateExplanation({answer: data.answer, citations: data.citations.map(({source, quote}) => ({source, quote}))}, passages) : null;
     if (!checked?.ok) {
-      const reason = data.status === 'rate-limited' ? 'Too many requests – please wait a minute.' : data.status === 'rejected' ? 'The AI explanation did not cite the syllabus exactly, so it was not shown. The cited passages above are the answer.' : 'AI explanations are not available right now. The cited passages above are the answer.';
-      target.replaceChildren(el('p', {class: 'notice', text: reason}));
+      const reason = data.status === 'rate-limited' ? 'Too many requests – please wait a minute.' : data.status === 'rejected' ? 'The AI explanation did not cite the syllabus exactly, so it was not shown. The cited passages below are the answer.' : fallback;
+      fill(target, el('p', {class: 'notice', text: reason}));
       return;
     }
-    target.replaceChildren(el('div', {class: 'card explain'},
-      el('h2', {text: 'In plain words'}), el('p', {text: checked.answer}),
+    fill(target, el('div', {class: 'card explain'},
+      el('h2', {}, el('img', {src: 'img/ora.svg', alt: ''}), 'In plain words'),
+      el('p', {text: checked.answer}),
       el('p', {class: 'notice', text: 'Every quote below was checked against the syllabus passages:'}),
       el('ul', {}, ...checked.citations.map(citation => el('li', {}, el('q', {text: citation.quote}), ` — ${citation.citation}`)))));
   } catch {
-    target.replaceChildren(el('p', {class: 'notice', text: 'AI explanations are not available right now. The cited passages above are the answer.'}));
+    fill(target, el('p', {class: 'notice', text: fallback}));
   } finally {
     button.remove();
   }
@@ -297,14 +474,14 @@ async function explain(question, passages, target, button) {
 function renderAnswer(question) {
   const target = $('ask-result');
   if (!state.index) {
-    target.replaceChildren(el('div', {class: 'card'}, el('p', {text: 'Load your official syllabus PDF first (button at the top). It is read in your browser and never uploaded.'})));
+    fill(target, el('div', {class: 'card'}, el('p', {text: '📜 Load your official syllabus PDF first (button at the top). It is read in your browser and never uploaded.'})));
     return;
   }
   const result = answerQuestion(state.index, question);
   if (result.status === 'abstained') {
-    target.replaceChildren(el('div', {class: 'card'},
+    fill(target, el('div', {class: 'card'},
       el('h2', {text: 'Not covered by the syllabus'}),
-      el('p', {text: result.reason === 'empty' ? 'Type a question first.' : 'I could not find this in the CT-AI syllabus, so I won\'t guess. Try different words or an exact section number like 6.1.5.'}),
+      el('p', {text: result.reason === 'empty' ? 'Type a question first.' : '🦉 I could not find this in the CT-AI syllabus, so I won\'t guess. Try different words or a section number like 6.1.5.'}),
       result.nearest?.length ? el('p', {class: 'notice', text: `Closest sections: ${result.nearest.map(chunk => `§${chunk.section} ${chunk.title}`).join('; ')}`}) : null));
     return;
   }
@@ -313,9 +490,9 @@ function renderAnswer(question) {
     el('h3', {text: passage.citation}),
     markSentences(passage.chunk.text, passage.highlights),
     el('button', {type: 'button', class: 'linkish', onclick: () => showPage(passage.chunk.pages[0], passage.highlights[0], passage.citation)}, 'Show the page')));
-  target.replaceChildren(explainSlot, ...passages);
+  fill(target, explainSlot, ...passages);
   if (state.explainAvailable) {
-    const button = el('button', {type: 'button', class: 'button', onclick: () => explain(question, result.passages, explainSlot, button)}, 'Explain it simply (AI)');
+    const button = el('button', {type: 'button', class: 'button sun', onclick: () => explain(question, result.passages, explainSlot, button)}, '✨ Explain it simply (AI)');
     explainSlot.append(button);
   }
 }
@@ -326,7 +503,7 @@ function questionCard(question, {onAnswer, showFeedback = true, chosen} = {}) {
   const feedback = el('div', {class: 'feedback', 'aria-live': 'polite'});
   const optionNodes = question.options.map((option, index) => {
     const input = el('input', {type: 'radio', name, value: String(index), checked: chosen === index});
-    const label = el('label', {class: 'option'}, input, el('span', {text: option}));
+    const label = el('label', {class: 'option'}, input, el('span', {class: 'key', 'aria-hidden': 'true', text: 'ABCD'[index]}), el('span', {text: option}));
     input.addEventListener('change', () => {
       if (showFeedback) {
         optionNodes.forEach((node, nodeIndex) => {
@@ -335,15 +512,15 @@ function questionCard(question, {onAnswer, showFeedback = true, chosen} = {}) {
           node.querySelector('input').disabled = true;
         });
         const right = index === question.answer;
-        feedback.replaceChildren(
-          el('p', {}, el('span', {class: `verdict ${right ? 'right' : 'wrongv'}`, text: right ? 'Correct. ' : `Not quite – the answer is “${question.options[question.answer]}”. `}), question.why),
+        fill(feedback, 
+          el('p', {}, el('span', {class: `verdict ${right ? 'right' : 'wrongv'}`, text: right ? '🎉 Correct! ' : `💡 Not quite – the answer is “${question.options[question.answer]}”. `}), question.why),
           citationBlock(question.cite));
       }
       onAnswer?.(index);
     });
     return label;
   });
-  return el('div', {class: 'card question'},
+  return el('div', {class: 'card question', 'data-ch': chapterOf(question)},
     el('fieldset', {}, el('legend', {text: question.stem}), ...optionNodes),
     question.k3 ? el('p', {class: 'notice'}, el('span', {class: 'pill k3', text: 'K3'}), ' application question') : null,
     feedback);
@@ -353,37 +530,60 @@ function startQuiz(pool, label) {
   location.hash = 'quiz';
   const area = $('quiz-area');
   if (!pool.length) {
-    area.replaceChildren(el('p', {class: 'notice', text: 'No questions match. Answer some questions first, or pick another chapter.'}));
+    fill(area, el('div', {class: 'card'}, el('p', {class: 'notice', text: '🎉 Nothing to review here – no missed questions in this set. Pick another one!'})));
     return;
   }
   const order = shuffle(pool, seededRandom(Date.now()));
   let position = 0;
   let correct = 0;
+  let combo = 0;
+  let best = 0;
   const show = () => {
     if (position >= order.length) {
-      area.replaceChildren(el('div', {class: 'card'},
+      const earnedStars = stars(correct, order.length);
+      if (earnedStars === 3) confetti(150);
+      fill(area, el('div', {class: 'card finish'},
+        el('img', {src: 'img/ora.svg', alt: ''}),
+        el('p', {class: 'starline', 'aria-label': `${earnedStars} of 3 stars`}, ...[1, 2, 3].map(star => el('span', {class: star <= earnedStars ? '' : 'off', 'aria-hidden': 'true', text: '⭐'}))),
         el('p', {class: 'result', text: `${correct} of ${order.length} correct`}),
-        el('button', {type: 'button', class: 'button', onclick: () => startQuiz(pool, label)}, 'Again')));
+        el('p', {class: 'notice', text: earnedStars === 3 ? 'Flawless – the owl approves!' : earnedStars === 2 ? 'Great run! Review the misses and go for three stars.' : 'Every miss is a lesson. Try "only questions I got wrong" next.'}),
+        el('p', {text: `Best combo: ${best} 🔥`}),
+        el('div', {class: 'lesson-actions', style: 'justify-content:center'},
+          el('button', {type: 'button', class: 'button', onclick: () => startQuiz(pool, label)}, 'Play again'),
+          el('a', {class: 'button ghost', href: '#home'}, 'Back to base camp'))));
       return;
     }
     const question = order[position];
-    const next = el('button', {type: 'button', class: 'button', disabled: true, onclick: () => { position++; show(); }}, position === order.length - 1 ? 'Finish' : 'Next question');
-    area.replaceChildren(
-      el('p', {class: 'counter', text: `${label} · question ${position + 1} of ${order.length}`}),
+    const comboBadge = el('span', {class: `combo${combo >= 3 ? ' hot' : ''}`, text: `Combo ×${combo} 🔥`});
+    const next = el('button', {type: 'button', class: 'button', disabled: true, onclick: () => { position++; show(); }}, position === order.length - 1 ? 'Finish' : 'Next question →');
+    fill(area, 
+      el('div', {class: 'quizbar'},
+        el('span', {class: 'counter', text: `${label} · ${position + 1}/${order.length}`}),
+        el('span', {class: 'progressbar', role: 'progressbar', 'aria-label': 'Quiz progress', 'aria-valuemin': '0', 'aria-valuemax': String(order.length), 'aria-valuenow': String(position)}, el('span', {style: `width:${Math.round(position / order.length * 100)}%`})),
+        comboBadge),
       questionCard(question, {onAnswer: choice => {
         recordAnswer(question, choice);
-        if (choice === question.answer) correct++;
+        if (choice === question.answer) {
+          correct++;
+          combo++;
+          best = Math.max(best, combo);
+          if (combo === 5 || combo === 10) { toast('🔥', `${combo} in a row!`); confetti(80); }
+        } else {
+          combo = 0;
+        }
+        comboBadge.textContent = `Combo ×${combo} 🔥`;
+        comboBadge.className = `combo${combo >= 3 ? ' hot' : ''}`;
         next.disabled = false;
         next.focus();
       }}),
-      el('div', {class: 'nav-row'}, next));
+      el('div', {class: 'nav-row'}, el('span'), next));
   };
   show();
 }
 
 function setupQuiz() {
   const select = $('quiz-chapter');
-  select.replaceChildren(el('option', {value: 'all', text: `All chapters (${questions.length} questions)`}),
+  fill(select, el('option', {value: 'all', text: `All chapters (${questions.length} questions)`}),
     ...allChapters.map(chapter => el('option', {value: chapter.chapter, text: `${chapter.chapter}. ${CHAPTER_TITLES[chapter.chapter]} (${chapter.questions.length})`})));
   $('quiz-start').addEventListener('click', () => {
     let pool = select.value === 'all' ? questions : questions.filter(question => chapterOf(question) === select.value);
@@ -393,26 +593,46 @@ function setupQuiz() {
 }
 
 // ---------- Practice exam ----------
+let examTimer = null;
 function startExam() {
   const exam = buildExam(questions);
   const answers = new Array(exam.length).fill(undefined);
   const area = $('exam-area');
+  const started = Date.now();
   let position = 0;
+  $('exam-intro').hidden = true;
+  const timer = el('span', {class: 'timer', role: 'timer', 'aria-label': 'Time left'});
+  const tick = () => {
+    const left = Math.max(0, 60 * 60_000 - (Date.now() - started));
+    timer.textContent = `⏱ ${String(Math.floor(left / 60_000)).padStart(2, '0')}:${String(Math.floor(left / 1000) % 60).padStart(2, '0')}`;
+  };
+  clearInterval(examTimer);
+  examTimer = setInterval(tick, 1000);
+  tick();
   const finish = () => {
+    clearInterval(examTimer);
     const result = score(exam, answers);
     exam.forEach((question, index) => { if (answers[index] !== undefined) recordAnswer(question, answers[index]); });
-    progress.exams.push({percent: result.percent, correct: result.correct, total: result.total, at: Date.now()});
+    progress.exams.push({percent: result.percent, correct: result.correct, total: result.total, passed: result.passed, at: Date.now()});
     saveProgress();
-    area.replaceChildren(
-      el('div', {class: 'card'},
-        el('p', {class: `result ${result.passed ? 'pass' : 'fail'}`, text: `${result.correct} / ${result.total} (${result.percent}%) – ${result.passed ? 'pass' : 'not yet'} at the ${Math.round(PASS_MARK * 100)}% practice threshold (29 of 44 points in the real exam)`}),
-        el('ul', {class: 'bars'}, ...Object.entries(result.byChapter).sort().map(([chapter, value]) => el('li', {class: 'bar'},
-          el('span', {text: `Ch. ${chapter}`}),
+    gain(`exam:${Date.now()}`, XP.examTaken, 'Practice exam finished');
+    if (result.passed) {
+      gain(`exam-pass:${Date.now()}`, XP.examPassed, 'Practice exam passed');
+      confetti(220);
+    }
+    $('exam-intro').hidden = false;
+    fill(area, 
+      el('div', {class: 'card finish'},
+        el('img', {src: 'img/ora.svg', alt: ''}),
+        el('p', {class: `result ${result.passed ? 'pass' : 'fail'}`, text: `${result.correct} / ${result.total} (${result.percent}%) – ${result.passed ? 'pass 🎓' : 'not yet'} at the ${Math.round(PASS_MARK * 100)}% practice threshold`}),
+        el('p', {class: 'notice', text: 'Real exam: 40 questions, 44 points, pass mark 29.'}),
+        el('ul', {class: 'bars'}, ...Object.entries(result.byChapter).sort().map(([chapter, value]) => el('li', {class: 'bar', 'data-ch': chapter},
+          el('span', {text: `${CHAPTER_EMOJI[chapter]} Ch. ${chapter}`}),
           el('span', {class: 'track'}, el('span', {class: 'fill', style: `width:${Math.round(value.correct / value.total * 100)}%`})),
           el('span', {text: `${value.correct}/${value.total}`}))))),
-      el('h2', {text: 'Review'}),
+      el('h2', {text: 'Review your answers'}),
       ...exam.map((question, index) => el('details', {class: 'card'},
-        el('summary', {text: `${index + 1}. ${answers[index] === question.answer ? '✓' : '✗'} ${question.stem}`}),
+        el('summary', {text: `${index + 1}. ${answers[index] === question.answer ? '✅' : '❌'} ${question.stem}`}),
         el('p', {}, 'Your answer: ', answers[index] === undefined ? '(none)' : question.options[answers[index]]),
         el('p', {}, el('strong', {text: 'Correct: '}), question.options[question.answer]),
         el('p', {text: question.why}),
@@ -422,15 +642,18 @@ function startExam() {
     const question = exam[position];
     const grid = el('div', {class: 'exam-grid', role: 'navigation', 'aria-label': 'Questions'},
       ...exam.map((_, index) => el('button', {type: 'button', class: answers[index] !== undefined ? 'answered' : undefined, 'aria-current': index === position ? 'true' : undefined, 'aria-label': `Question ${index + 1}${answers[index] !== undefined ? ', answered' : ''}`, onclick: () => { position = index; show(); }}, String(index + 1))));
-    area.replaceChildren(
-      el('p', {class: 'counter', text: `Question ${position + 1} of ${exam.length} · ${answers.filter(value => value !== undefined).length} answered`}),
+    fill(area, 
+      el('div', {class: 'exam-top'}, el('span', {class: 'counter', text: `Question ${position + 1} of ${exam.length} · ${answers.filter(value => value !== undefined).length} answered`}), timer),
       grid,
-      questionCard(question, {showFeedback: false, chosen: answers[position], onAnswer: choice => { answers[position] = choice; }}),
+      questionCard(question, {showFeedback: false, chosen: answers[position], onAnswer: choice => {
+        answers[position] = choice;
+        grid.children[position].classList.add('answered');
+      }}),
       el('div', {class: 'nav-row'},
         el('button', {type: 'button', class: 'button ghost', disabled: position === 0, onclick: () => { position--; show(); }}, '← Previous'),
         position < exam.length - 1
           ? el('button', {type: 'button', class: 'button', onclick: () => { position++; show(); }}, 'Next →')
-          : el('button', {type: 'button', class: 'button', onclick: finish}, 'Submit exam')));
+          : el('button', {type: 'button', class: 'button sun', onclick: finish}, 'Submit exam')));
   };
   show();
 }
@@ -439,43 +662,49 @@ function startExam() {
 function renderGlossary() {
   const area = $('glossary-area');
   if (!state.syllabus) {
-    area.replaceChildren(el('p', {class: 'notice', text: 'Load your syllabus PDF to list the chapter keywords and abbreviations.'}));
+    fill(area, el('div', {class: 'card'}, el('p', {class: 'notice', text: '📜 Load your syllabus PDF to list the chapter keywords and abbreviations.'})));
     return;
   }
   const byChapter = {};
   for (const keyword of state.syllabus.keywords) (byChapter[keyword.chapter] ??= []).push(keyword);
-  area.replaceChildren(
-    ...Object.entries(byChapter).map(([chapter, items]) => el('section', {class: 'card', style: 'margin-bottom:1rem'},
-      el('h2', {text: `Chapter ${chapter}: ${CHAPTER_TITLES[chapter]}`}),
+  fill(area, 
+    ...Object.entries(byChapter).map(([chapter, items]) => el('section', {class: 'card', 'data-ch': chapter},
+      el('h2', {text: `${CHAPTER_EMOJI[chapter]} Chapter ${chapter}: ${CHAPTER_TITLES[chapter]}`}),
       el('ul', {class: 'keywords'}, ...items.map(item => el('li', {},
         el('a', {href: '#ask', onclick: () => { $('ask-input').value = `What is ${item.term}?`; setTimeout(() => renderAnswer($('ask-input').value), 0); }}, item.term),
         item.kind === 'ai' ? ' (AI-specific)' : ''))))),
     el('section', {class: 'card'},
-      el('h2', {text: 'Abbreviations'}),
+      el('h2', {text: '🔤 Abbreviations'}),
       el('dl', {class: 'terms'}, ...Object.entries(state.syllabus.abbreviations).sort().flatMap(([short, long]) => [el('dt', {text: short.toUpperCase()}), el('dd', {text: long})]))));
 }
 
-// ---------- Progress ----------
+// ---------- Trophies ----------
 function renderProgress() {
-  const learned = lessons.filter(lesson => progress.learned[lesson.lo]).length;
-  const rows = allChapters.map(chapter => {
-    const done = chapter.lessons.filter(lesson => progress.learned[lesson.lo]).length;
-    const answered = chapter.questions.filter(question => progress.answers[question.id]);
-    const right = answered.filter(question => progress.answers[question.id].correct).length;
-    return {chapter: chapter.chapter, done, total: chapter.lessons.length, answered: answered.length, right};
-  });
-  $('progress-area').replaceChildren(
-    el('div', {class: 'card'},
-      el('p', {class: 'result', text: `${learned} of ${lessons.length} learning objectives marked as learned`}),
-      el('ul', {class: 'bars'}, ...rows.map(row => el('li', {class: 'bar'},
-        el('span', {text: `Ch. ${row.chapter}`}),
-        el('span', {class: 'track'}, el('span', {class: 'fill', style: `width:${Math.round(row.done / row.total * 100)}%`})),
-        el('span', {text: `${row.done}/${row.total}`})))),
-      el('h2', {text: 'Quiz accuracy'}),
-      el('ul', {}, ...rows.map(row => el('li', {text: `Chapter ${row.chapter}: ${row.answered ? `${row.right}/${row.answered} correct` : 'not started'}`}))),
-      el('h2', {text: 'Practice exams'}),
+  const rank = rankFor(progress.xp);
+  const stats = chapterStats(progress, allChapters);
+  const list = badges(progress, allChapters);
+  fill($('progress-area'), 
+    el('section', {class: 'card'},
+      el('h2', {text: `${rank.emoji} Level ${rank.level} · ${rank.name}`}),
+      el('p', {class: 'notice', text: `${progress.xp} XP · ${rank.next ? `${rank.toNext} XP to ${rank.next.name}` : 'top rank'}`}),
+      el('ol', {class: 'shelf', 'aria-label': 'Ranks'}, ...RANKS.map(item => el('li', {class: progress.xp >= item.xp ? '' : 'off', title: `${item.name} (${item.xp} XP)`, 'aria-label': `${item.name}, ${item.xp} XP${progress.xp >= item.xp ? ', reached' : ''}`, style: 'list-style:none', text: item.emoji})))),
+    el('section', {class: 'card'},
+      el('h2', {text: `🏅 Badges (${list.filter(badge => badge.earned).length}/${list.length})`}),
+      el('div', {class: 'medals'}, ...list.map(badge => el('div', {class: `medal ${badge.earned ? 'earned' : 'locked'}`},
+        el('span', {class: 'icon', 'aria-hidden': 'true', text: badge.emoji}),
+        el('strong', {text: badge.name}),
+        el('small', {text: badge.earned ? 'Unlocked!' : badge.hint}))))),
+    el('section', {class: 'card'},
+      el('h2', {text: '📚 Lessons learned by chapter'}),
+      el('ul', {class: 'bars'}, ...stats.map(row => el('li', {class: 'bar', 'data-ch': row.chapter},
+        el('span', {text: `${CHAPTER_EMOJI[row.chapter]} Ch. ${row.chapter}`}),
+        el('span', {class: 'track'}, el('span', {class: 'fill', style: `width:${Math.round(row.learned / row.lessons * 100)}%`})),
+        el('span', {text: `${row.learned}/${row.lessons}`})))),
+      el('h2', {text: '⚡ Quiz accuracy'}),
+      el('ul', {}, ...stats.map(row => el('li', {text: `Chapter ${row.chapter}: ${row.answered ? `${row.correctNow}/${row.answered} correct` : 'not started'}`}))),
+      el('h2', {text: '🎯 Practice exams'}),
       progress.exams.length
-        ? el('ul', {}, ...progress.exams.slice(-10).reverse().map(exam => el('li', {text: `${new Date(exam.at).toLocaleDateString()}: ${exam.correct}/${exam.total} (${exam.percent}%)`})))
+        ? el('ul', {}, ...progress.exams.slice(-10).reverse().map(exam => el('li', {text: `${new Date(exam.at).toLocaleDateString()}: ${exam.correct}/${exam.total} (${exam.percent}%)${exam.passed ? ' 🎓' : ''}`})))
         : el('p', {class: 'notice', text: 'No practice exams yet.'})));
 }
 
@@ -484,13 +713,12 @@ async function loadSyllabus(file) {
   const bar = document.querySelector('.syllabus-bar');
   const status = $('syllabus-status');
   bar.dataset.state = 'loading';
-  status.textContent = 'Reading your syllabus PDF in this browser…';
+  status.textContent = '📖 Reading your syllabus PDF in this browser…';
   try {
     const pdfjs = await import('./vendor/pdf.min.mjs');
     pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdf.worker.min.mjs', import.meta.url).href;
     const document = await pdfjs.getDocument({data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false}).promise;
-    const pages = await extractPages(document);
-    const syllabus = parseSyllabus(pages);
+    const syllabus = parseSyllabus(await extractPages(document));
     if (syllabus.edition.length) {
       throw new Error(`This doesn't look like the CT-AI syllabus ${EXPECTED.version} (${syllabus.edition.join('; ')}). Please load the official v2.0 PDF from istqb.org.`);
     }
@@ -498,11 +726,13 @@ async function loadSyllabus(file) {
     state.index = createIndex(syllabus.chunks, {abbreviations: syllabus.abbreviations});
     const verified = [...lessons, ...questions].filter(item => quoteIsOnPage(syllabus, item.cite).ok).length;
     bar.dataset.state = 'loaded';
-    status.textContent = `Syllabus ${EXPECTED.version} loaded: ${syllabus.sections.length} sections, ${syllabus.objectives.filter(item => item.kind === 'AI').length} examinable learning objectives. ${verified} of ${lessons.length + questions.length} citations verified against your copy.`;
+    status.textContent = `✅ Syllabus ${EXPECTED.version} loaded: ${syllabus.sections.length} sections, ${syllabus.objectives.filter(item => item.kind === 'AI').length} examinable learning objectives. ${verified} of ${lessons.length + questions.length} citations verified against your copy.`;
+    progress.syllabusLoaded = true;
+    gain('syllabus', XP.syllabusLoaded, 'Official syllabus loaded');
     route();
   } catch (error) {
     bar.dataset.state = 'error';
-    status.textContent = error.message || 'Could not read that PDF.';
+    status.textContent = `⚠️ ${error.message || 'Could not read that PDF.'}`;
   }
 }
 
@@ -518,12 +748,15 @@ function start() {
   });
   $('exam-start').addEventListener('click', startExam);
   $('progress-reset').addEventListener('click', () => {
-    progress = {learned: {}, answers: {}, exams: []};
+    progress = emptyProgress();
     saveProgress();
+    renderPlayer();
     renderProgress();
+    toast('🧹', 'Progress reset');
   });
   setupQuiz();
   window.addEventListener('hashchange', route);
+  renderPlayer();
   route();
   checkExplainService();
 }

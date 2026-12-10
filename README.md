@@ -1,17 +1,18 @@
-# CT-AI Study Desk
+# CT-AI Quest 🦉
 
-A free study companion for the **ISTQB® Certified Tester AI Testing (CT-AI) syllabus v2.0**. It has plain-language lessons, cited quizzes, a practice exam and a small RAG system that answers questions **only from the syllabus, always with section and page**.
+A free, gamified study companion for the **ISTQB® Certified Tester AI Testing (CT-AI) syllabus v2.0**. It has plain-language lessons, cited quizzes, a practice exam and a small RAG system that answers questions **only from the syllabus, always with section and page**.
 
 **Live:** https://ct-ai-study-desk.vercel.app
 
 | | |
 |---|---|
+| **Base camp** | Ora the test-oracle owl, an XP level (8 testing-themed ranks), a daily XP goal, a study streak, a 7-chapter quest map with crowns, and a badge shelf. |
 | **Learn** | 43 lessons, one per examinable learning objective. Each has key points, an example, a memory hook and a syllabus citation. Includes a confusion-matrix trainer (AI-3.3.1, K3) and a perceptron trainer (HO-3.4.2). |
 | **Ask the syllabus** | BM25 retrieval over the syllabus with abbreviation expansion. Gives extractive answers with highlighted sentences and `§section, p. N` citations, and refuses off-topic questions. An optional "Explain it simply" button sends the retrieved passages to OpenAI through a Vercel function. An explanation is shown only if every quote in it matches a retrieved passage. |
 | **Quiz** | 97 questions, at least 2 per objective and at least 4 for each K3 objective. Every explanation links to the syllabus page. |
 | **Practice exam** | 40 questions weighted by chapter teaching time, with the pass ratio of the official exam (29/44). |
 | **Keywords** | Chapter keywords and abbreviations, read from the syllabus. |
-| **Progress** | Per-chapter progress, stored only in the browser. |
+| **Trophies** | 19 badges (e.g. Red teamer, Metamorphic mage, 7-day streak, chapter crowns), quiz combos, star ratings, confetti and per-chapter progress, all stored only in the browser. |
 
 ## How copyright is handled
 
@@ -26,9 +27,9 @@ The syllabus is © ISTQB. Its copyright notice allows non-commercial extracts wi
 
 | Suite | What it proves | Needs the PDF |
 |---|---|---|
-| `npm test` (34 tests) | Content structure (43 lessons, valid answers, answer positions varied); copyright limits on quotes; retrieval and answer logic on fixtures; citation validator rejects invented or unknown-source quotes; confusion-matrix maths; perceptron; exam weighting; the `/api/explain` handler (limits, rate limit, strict schema, rejection of uncited answers) | no |
+| `npm test` (40 tests) | Gamification rules (XP is awarded once, ranks, streaks, badges, chapter crowns); content structure (43 lessons, valid answers, answer positions varied); copyright limits on quotes; retrieval and answer logic on fixtures; citation validator rejects invented or unknown-source quotes; confusion-matrix maths; perceptron; exam weighting; the `/api/explain` handler (limits, rate limit, strict schema, rejection of uncited answers) | no |
 | `npm run test:syllabus` (17 tests) | The PDF is v2.0 GA 2026/04/17, 93 pages; all 93 contents entries plus §3.2.3 (missing from the contents) are parsed; 43 AI + 8 HO objectives; objectives and K-levels match **Appendix B**; one lesson per objective; **all 140 citations verified**: the section exists, the page is in that section, and the quote appears verbatim starting on that page; citations point to the objective's own section; originality guard; retrieval benchmark (recall@3 ≥ 90% on 40 questions); every off-topic question refused | yes |
-| `npm run test:e2e` | The real site in Chromium, desktop and mobile: lessons, trainers, quiz, exam, loading the PDF (140/140 citations verified in the browser), "Show the page" highlighting, cited answers, refusals, AI explanation, rejection of the wrong PDF; **axe WCAG 2.1 AA** with no violations; no console errors under the production CSP | yes |
+| `npm run test:e2e` | The real site in Chromium, desktop and mobile: base camp, XP and badges, lessons, trainers (including the XP challenge), quiz, exam, loading the PDF (140/140 citations verified in the browser), "Show the page" highlighting, cited answers, refusals, AI explanation, rejection of the wrong PDF; **axe WCAG 2.1 AA** with no violations; no console errors under the production CSP | yes |
 
 CI (`.github/workflows/ci.yml`) downloads the official PDF from istqb.org and checks it by content before running the syllabus and e2e suites. The PDF is never committed. CI also re-runs weekly, so a changed syllabus is caught.
 
@@ -45,7 +46,8 @@ npm run test:e2e
 ## Architecture
 
 ```
-web/            static app (index.html, app.js, style.css) – no framework
+web/            static app (index.html, app.js, style.css, mascot SVG) – no framework
+src/game.js     XP, ranks, streaks, badges – pure functions, unit-tested
 src/            shared logic: syllabus parser, BM25 retrieval, cited answers + validator, trainers, exam
 content/        original lessons and questions, ch1–ch7, each with {section, page, quote}
 lib/, api/      Vercel function /api/explain (OpenAI, strict JSON schema, server-side citation check)

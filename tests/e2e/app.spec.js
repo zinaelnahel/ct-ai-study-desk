@@ -25,8 +25,32 @@ async function loadSyllabus(page) {
   await expect(page.locator('#syllabus-status')).toContainText(`${lessons.length + questions.length} of ${lessons.length + questions.length} citations verified`, {timeout: 30_000});
 }
 
-test('lessons work without the PDF and the page is accessible', async ({page}) => {
+test('base camp shows level, daily goal, quest map and badges, and is accessible', async ({page}) => {
   await page.goto('/');
+  await expect(page.getByRole('heading', {level: 1, name: 'Level up for the AI Testing exam'})).toBeVisible();
+  await expect(page.locator('.island')).toHaveCount(7);
+  await expect(page.locator('#player')).toContainText('Level 1 · Bug Spotter');
+  await axe(page);
+  await page.getByRole('link', {name: /Start lesson 1/}).click();
+  await expect(page.locator('#lesson h2')).toHaveText(lessons[0].title);
+});
+
+test('learning a lesson earns XP once and updates the quest map', async ({page}) => {
+  await page.goto('/#learn/AI-1.1.1');
+  await page.getByRole('button', {name: /Mark as learned/}).click();
+  await expect(page.locator('.toast').first()).toContainText('+20 XP');
+  await expect(page.locator('#player')).toContainText('20');
+  await page.getByRole('button', {name: 'Learned ✓'}).click();
+  await page.getByRole('button', {name: /Mark as learned/}).click();
+  await expect(page.locator('#player .stat').first()).toContainText('20XP');
+  await page.goto('/#home');
+  await expect(page.locator('.island').first()).toContainText('1/8 lessons');
+  await page.goto('/#progress');
+  await expect(page.locator('.medal.earned')).toContainText('First step');
+});
+
+test('lessons work without the PDF and the page is accessible', async ({page}) => {
+  await page.goto('/#learn');
   await expect(page.getByRole('heading', {level: 1, name: 'Learn'})).toBeVisible();
   await expect(page.locator('#outline button')).toHaveCount(43);
   await expect(page.locator('#lesson h2')).toHaveText(lessons[0].title);
@@ -44,6 +68,15 @@ test('the confusion-matrix trainer computes the syllabus metrics', async ({page}
   await page.fill('#cm-tn', '870');
   await expect(trainer.locator('.metrics')).toContainText('96%');
   await expect(trainer.locator('.metrics')).toContainText('75%');
+  await page.getByRole('button', {name: /New practice matrix/}).click();
+  await expect(trainer.locator('.metrics')).toBeHidden();
+  const value = async id => Number(await page.inputValue(id));
+  const [tp, fp, fn] = [await value('#cm-tp'), await value('#cm-fp'), await value('#cm-fn')];
+  await page.fill('#guess-precision', (tp / (tp + fp) * 100).toFixed(1));
+  await page.fill('#guess-recall', (tp / (tp + fn) * 100).toFixed(1));
+  await page.getByRole('button', {name: 'Check'}).click();
+  await expect(trainer).toContainText('Spot on!');
+  await expect(page.locator('.toast').first()).toContainText('+15 XP');
 });
 
 test('the perceptron trainer learns AND but not XOR', async ({page}) => {
@@ -66,6 +99,7 @@ test('a quiz gives feedback with a syllabus citation and records progress', asyn
   await page.goto('/#progress');
   await expect(page.locator('#progress-area')).toContainText('Chapter 3: ');
   await expect(page.locator('#progress-area')).not.toContainText('Chapter 3: not started');
+  await axe(page);
 });
 
 test('practice exam: 40 questions, results by chapter, review with citations', async ({page}) => {
@@ -77,6 +111,7 @@ test('practice exam: 40 questions, results by chapter, review with citations', a
   await page.getByRole('button', {name: 'Submit exam'}).click();
   await expect(page.locator('.result')).toContainText('/ 40');
   await expect(page.locator('details.card')).toHaveCount(40);
+  await expect(page.locator('.timer')).toHaveCount(0);
 });
 
 test('loading the official PDF verifies every citation and shows the original page', async ({page}) => {

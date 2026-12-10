@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 260" role="img" aria-labelledby="ora-title">
+  <title id="ora-title">Ora, the test-oracle owl, holding a magnifying glass</title>
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8b5cf6"/>
+      <stop offset="1" stop-color="#6d28d9"/>
+    </linearGradient>
+    <linearGradient id="belly" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fde68a"/>
+      <stop offset="1" stop-color="#fbbf24"/>
+    </linearGradient>
+  </defs>
+  <!-- feet -->
+  <ellipse cx="120" cy="246" rx="70" ry="9" fill="#1e1b4b" opacity=".12"/>
+  <path d="M92 232c-6 8-14 10-14 10h26zM148 232c6 8 14 10 14 10h-26z" fill="#f97316"/>
+  <!-- body -->
+  <path d="M120 40c-52 0-78 40-78 92 0 58 32 104 78 104s78-46 78-104c0-52-26-92-78-92z" fill="url(#body)"/>
+  <!-- ear tufts -->
+  <path d="M58 70 44 26l40 26zM182 70l14-44-40 26z" fill="#6d28d9"/>
+  <!-- belly with chevron feathers -->
+  <path d="M120 120c-34 0-50 26-50 58s20 52 50 52 50-20 50-52-16-58-50-58z" fill="url(#belly)"/>
+  <path d="M100 160l8 7 8-7M124 160l8 7 8-7M112 182l8 7 8-7M100 204l8 7 8-7M124 204l8 7 8-7" fill="none" stroke="#d97706" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- wing -->
+  <path d="M44 130c-8 30 0 62 18 78 4-26 2-56-18-78z" fill="#5b21b6"/>
+  <!-- face disc -->
+  <circle cx="92" cy="92" r="30" fill="#f5f3ff"/>
+  <circle cx="148" cy="92" r="30" fill="#f5f3ff"/>
+  <!-- eyes -->
+  <circle cx="94" cy="94" r="15" fill="#1e1b4b"/>
+  <circle cx="146" cy="94" r="15" fill="#1e1b4b"/>
+  <circle cx="99" cy="88" r="5" fill="#fff"/>
+  <circle cx="151" cy="88" r="5" fill="#fff"/>
+  <!-- glasses -->
+  <circle cx="92" cy="92" r="27" fill="none" stroke="#14b8a6" stroke-width="5"/>
+  <circle cx="148" cy="92" r="27" fill="none" stroke="#14b8a6" stroke-width="5"/>
+  <path d="M117 90q3-4 6 0" fill="none" stroke="#14b8a6" stroke-width="5" stroke-linecap="round"/>
+  <!-- beak -->
+  <path d="M112 112h16l-8 14z" fill="#f97316"/>
+  <!-- cheeks -->
+  <circle cx="70" cy="118" r="7" fill="#f472b6" opacity=".55"/>
+  <circle cx="170" cy="118" r="7" fill="#f472b6" opacity=".55"/>
+  <!-- magnifying glass in right wing -->
+  <path d="M178 150c14 10 22 30 16 52-12-8-20-30-16-52z" fill="#5b21b6"/>
+  <line x1="196" y1="178" x2="222" y2="214" stroke="#92400e" stroke-width="9" stroke-linecap="round"/>
+  <circle cx="186" cy="162" r="22" fill="#e0f2fe" fill-opacity=".85" stroke="#0f766e" stroke-width="6"/>
+  <path d="M176 156a12 12 0 0 1 10-8" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
+  <!-- tiny check mark inside the lens -->
+  <path d="M178 164l6 6 11-12" fill="none" stroke="#16a34a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
