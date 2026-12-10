@@ -1,6 +1,6 @@
 // BM25 search over syllabus chunks. Runs in the browser and in Node, with no network calls.
 
-const STOPWORDS = new Set(('a an and are as at be by can do does for from has have how i in is it its of on or that the their them then there these this to was were what when where which who why will with you your about into than also used use using should would could may might must not no yes between across each such per via vs explain give tell describe define meaning mean me please example examples').split(' '));
+const STOPWORDS = new Set(('a an and are as at be by can do does for from has have how i in is it its of on or that the their them then there these this to was were what when where which who why will with you your about into than also used use using should would could may might must not no yes between across each such per via vs explain give tell describe define meaning mean me please example examples whats hows cant dont stand stands like').split(' '));
 
 export function stem(word) {
   if (word.length <= 3) return word;
@@ -41,8 +41,43 @@ export function createIndex(chunks, {abbreviations = {}} = {}) {
   return {documents, frequency, averageLength, expansions, total: documents.length};
 }
 
+// Edit distance up to `limit` (insert, delete, replace, swap of neighbours).
+function distance(a, b, limit) {
+  if (Math.abs(a.length - b.length) > limit) return limit + 1;
+  let older = [];
+  let previous = Array.from({length: b.length + 1}, (_, index) => index);
+  for (let row = 1; row <= a.length; row++) {
+    const current = [row];
+    for (let column = 1; column <= b.length; column++) {
+      const same = a[row - 1] === b[column - 1];
+      current[column] = Math.min(previous[column] + 1, current[column - 1] + 1, previous[column - 1] + (same ? 0 : 1));
+      if (row > 1 && column > 1 && a[row - 1] === b[column - 2] && a[row - 2] === b[column - 1]) current[column] = Math.min(current[column], older[column - 2] + 1);
+    }
+    older = previous;
+    previous = current;
+  }
+  return previous[b.length];
+}
+
+// The question's terms, with unknown words replaced by the closest known word (a likely typo). Short words and
+// words with another first letter are left alone, so that off-topic questions are still refused.
+export function queryTerms(index, query) {
+  return tokenize(query).map(token => {
+    if (token.length < 5 || index.frequency.has(token) || index.expansions.has(token)) return token;
+    const limit = token.length >= 9 ? 2 : 1;
+    let best = token;
+    let bestDistance = limit + 1;
+    for (const known of index.frequency.keys()) {
+      if (known[0] !== token[0] || known.length < 5) continue;
+      const value = distance(token, known, limit);
+      if (value < bestDistance) { best = known; bestDistance = value; }
+    }
+    return best;
+  });
+}
+
 export function expandQuery(index, query) {
-  const tokens = tokenize(query);
+  const tokens = queryTerms(index, query);
   const expanded = [...tokens];
   for (const token of tokens) expanded.push(...(index.expansions.get(token) ?? []));
   const joined = tokens.join(' ');
@@ -77,8 +112,10 @@ export function search(index, query, {limit = 5, examinableOnly = false, k1 = 1.
 }
 
 // Share of the query's own terms (not expansions) that a result contains.
-export function coverage(query, result) {
-  const terms = [...new Set(tokenize(query))];
+export function coverage(query, result, index = null) {
+  const terms = [...new Set(index ? queryTerms(index, query) : tokenize(query))];
   if (!terms.length) return 0;
-  return terms.filter(term => result.matched.includes(term)).length / terms.length;
+  // An abbreviation counts as found when the words it stands for are found.
+  const found = term => result.matched.includes(term) || (index?.expansions.get(term)?.length > 0 && index.expansions.get(term).every(word => result.matched.includes(word)));
+  return terms.filter(found).length / terms.length;
 }

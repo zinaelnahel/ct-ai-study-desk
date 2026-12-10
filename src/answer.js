@@ -1,5 +1,5 @@
 // Turns search results into a cited answer.
-import {search, coverage, tokenize} from './retrieval.js';
+import {search, coverage, tokenize, queryTerms} from './retrieval.js';
 
 export const ABSTAIN = Object.freeze({minScore: 2.5, minCoverage: 0.6});
 
@@ -34,14 +34,14 @@ export function answerQuestion(index, query, {limit = 3} = {}) {
   if (!trimmed) return {status: 'abstained', reason: 'empty', passages: []};
   const results = search(index, trimmed, {limit: limit + 2});
   const best = results[0];
-  if (!best || best.score < ABSTAIN.minScore || coverage(trimmed, best) < ABSTAIN.minCoverage) {
+  if (!best || best.score < ABSTAIN.minScore || coverage(trimmed, best, index) < ABSTAIN.minCoverage) {
     return {status: 'abstained', reason: 'not-in-syllabus', passages: [], nearest: results.slice(0, 2).map(result => result.chunk)};
   }
   const passages = results.slice(0, limit).map(result => ({
     chunk: result.chunk,
     score: result.score,
     citation: citationLabel(result.chunk),
-    highlights: keySentences(trimmed, result.chunk.text),
+    highlights: keySentences(`${trimmed} ${queryTerms(index, trimmed).join(' ')}`, result.chunk.text),
   }));
   return {status: 'answered', passages};
 }

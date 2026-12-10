@@ -35,16 +35,6 @@
     </aside>
 
     <div class="content">
-      <section class="syllabus-bar" aria-labelledby="syllabus-heading">
-        <h2 id="syllabus-heading" class="sr-only">Official syllabus</h2>
-        <p id="syllabus-status" role="status"><span aria-hidden="true">📜</span> Everything works right away.<span class="wide"> Optional: add your copy of the official syllabus PDF to see the original page behind every citation.</span></p>
-        <div class="syllabus-actions">
-          <label class="button small" for="syllabus-file" id="syllabus-load">Add syllabus PDF</label>
-          <input id="syllabus-file" type="file" accept="application/pdf" class="sr-only">
-          <a class="link" id="syllabus-get" href="https://istqb.org/?sdm_process_download=1&amp;download_id=9558" target="_blank" rel="noopener">Get it free from ISTQB ↗</a>
-          <button type="button" class="linkish" id="syllabus-forget" hidden>Remove PDF</button>
-        </div>
-      </section>
 
       <main id="main" tabindex="-1">
         <section id="view-home" class="view" aria-labelledby="home-heading">
@@ -70,6 +60,8 @@
           <div class="card filters">
             <label for="quiz-chapter">Chapter</label>
             <select id="quiz-chapter"></select>
+            <label for="quiz-size">Questions</label>
+            <select id="quiz-size"><option value="10">10</option><option value="20">20</option><option value="0">All</option></select>
             <label class="check"><input type="checkbox" id="quiz-missed"> Only questions I got wrong</label>
             <button type="button" class="button" id="quiz-start">Start</button>
           </div>
@@ -138,6 +130,16 @@
             <p>Add CT-AI Quest to your home screen to study offline. On iPhone: Share, then “Add to Home Screen”. On Android or a computer: use your browser's install option.</p>
             <button type="button" class="button" id="install-app" hidden>Install CT-AI Quest</button>
           </section>
+          <section class="card syllabus-bar" aria-labelledby="syllabus-heading">
+            <h2 id="syllabus-heading">📜 Optional: add the official syllabus</h2>
+            <p id="syllabus-status" role="status">You don't need this to study. If you have the official PDF, adding it lets you open the original page behind a citation and search the full text. It stays in this browser and is never uploaded.</p>
+            <div class="syllabus-actions">
+              <label class="button small" for="syllabus-file" id="syllabus-load">Add syllabus PDF</label>
+              <input id="syllabus-file" type="file" accept="application/pdf" class="sr-only">
+              <a class="link" id="syllabus-get" href="https://istqb.org/?sdm_process_download=1&amp;download_id=9558" target="_blank" rel="noopener">Get it free from ISTQB ↗</a>
+              <button type="button" class="linkish" id="syllabus-forget" hidden>Remove PDF</button>
+            </div>
+          </section>
           <button type="button" class="button ghost" id="progress-reset">Reset progress</button>
         </section>
       </main>
@@ -167,6 +169,17 @@
       <div class="lesson-actions">
         <button class="button" value="back" autofocus>Go to the first one</button>
         <button class="button ghost" value="submit">Submit anyway</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="quit-dialog" aria-labelledby="quit-title" aria-describedby="quit-text">
+    <form method="dialog" class="dialog">
+      <h2 id="quit-title">Quit this exam?</h2>
+      <p id="quit-text">Your answers will be deleted and no result will be saved.</p>
+      <div class="lesson-actions">
+        <button class="button" value="stay" autofocus>Keep going</button>
+        <button class="button danger" value="quit">Quit exam</button>
       </div>
     </form>
   </dialog>

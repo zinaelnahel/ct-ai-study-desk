@@ -13,7 +13,7 @@ export function createBackup(progress, now = new Date()) {
 }
 
 // Keeps only well-formed values, whatever the file contains.
-function sanitize(raw) {
+export function sanitizeProgress(raw) {
   return {
     ...emptyProgress(),
     xp: amount(raw.xp),
@@ -34,7 +34,7 @@ export function parseBackup(text) {
   let data;
   try { data = JSON.parse(text); } catch { data = null; }
   if (!isObject(data) || data.app !== APP || data.version !== 1 || !isObject(data.progress)) throw new Error('This is not a CT-AI Quest backup file.');
-  return sanitize(data.progress);
+  return sanitizeProgress(data.progress);
 }
 
 // Combines two copies of progress without losing anything. Merging the same backup twice changes nothing.
