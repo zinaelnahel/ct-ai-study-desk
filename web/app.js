@@ -838,6 +838,7 @@ async function loadSyllabus(file, {remembered = false} = {}) {
     status.textContent = `✅ Syllabus ${EXPECTED.version} loaded: ${syllabus.sections.length} sections, ${syllabus.objectives.filter(item => item.kind === 'AI').length} examinable learning objectives. ${verified} of ${lessons.length + questions.length} citations verified against your copy.`;
     $('syllabus-forget').hidden = false;
     $('syllabus-load').hidden = true;
+    $('syllabus-file').hidden = true; // without its label it must not be reachable
     $('syllabus-get').hidden = true;
     if (!remembered) rememberPdf(file); // so it does not have to be chosen again next time
     progress.syllabusLoaded = true;
