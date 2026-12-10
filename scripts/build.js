@@ -23,7 +23,7 @@ await writeFile(path.join(dist, 'robots.txt'), 'User-agent: *\nAllow: /\n');
 
 // Offline support: list every file and stamp the service worker with a hash of their contents.
 const files = (await readdir(dist, {recursive: true, withFileTypes: true}))
-  .filter(entry => entry.isFile() && !['sw.js', 'robots.txt'].includes(entry.name))
+  .filter(entry => entry.isFile() && !['sw.js', 'robots.txt', 'social-preview.jpg'].includes(entry.name))
   .map(entry => path.join(entry.parentPath ?? entry.path, entry.name)).sort();
 const hash = createHash('sha256');
 for (const file of files) hash.update(await readFile(file));
