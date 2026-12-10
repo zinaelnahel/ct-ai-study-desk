@@ -196,7 +196,10 @@ function arrive(view, arg) {
   shownPage = page;
   if (!moved) return;
   window.scrollTo(0, 0);
-  if (lesson && arg) {
+  if (view === 'quiz' && state.quizStarting) {
+    state.quizStarting = false;
+    showQuizStart();
+  } else if (lesson && arg) {
     // On narrow screens the lesson sits below the outline, so bring it into view.
     if (window.matchMedia('(max-width: 960px)').matches) $('lesson').scrollIntoView();
     focusHeading($('lesson').querySelector('h2'));
@@ -622,6 +625,15 @@ function chooseRound(pool, size, random) {
   return size ? shuffle([...mixed.filter(question => !mastered(question)), ...mixed.filter(mastered)].slice(0, size), random) : mixed;
 }
 
+// A new quiz starts below the settings, which on a phone is off screen: bring the first question into view.
+function showQuizStart() {
+  const area = $('quiz-area');
+  if (area.getBoundingClientRect().bottom > innerHeight) area.scrollIntoView();
+  const legend = area.querySelector('legend');
+  legend?.setAttribute('tabindex', '-1');
+  legend?.focus({preventScroll: true});
+}
+
 function clearSavedQuiz() {
   try { localStorage.removeItem(QUIZ_KEY); } catch { /* storage unavailable */ }
 }
@@ -640,6 +652,7 @@ function resumeQuiz() {
 }
 
 function startQuiz(pool, label, {size = 0, saved = null} = {}) {
+  const alreadyHere = !$('view-quiz').hidden;
   if (!saved) location.hash = 'quiz';
   const area = $('quiz-area');
   if (!pool.length) {
@@ -700,6 +713,9 @@ function startQuiz(pool, label, {size = 0, saved = null} = {}) {
       el('div', {class: 'nav-row'}, el('span'), next));
   };
   show();
+  if (saved) return;
+  if (alreadyHere) showQuizStart();
+  else state.quizStarting = true; // done when the page has changed
 }
 
 function setupQuiz() {
