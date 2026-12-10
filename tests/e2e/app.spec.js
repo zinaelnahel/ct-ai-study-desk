@@ -114,6 +114,96 @@ test('practice exam: 40 questions, results by chapter, review with citations', a
   await expect(page.locator('.timer')).toHaveCount(0);
 });
 
+test('the exam counter is live, one toast announces the XP, and the running exam survives a reload', async ({page}) => {
+  await page.goto('/#exam');
+  await page.getByRole('button', {name: 'Start a practice exam'}).click();
+  for (let index = 0; index < 40; index++) {
+    await page.locator('.option').nth(1).click();
+    await expect(page.locator('#exam-area .counter')).toContainText(`· ${index + 1} answered`);
+    if (index === 5) {
+      const stem = await page.locator('legend').textContent();
+      const options = await page.locator('.option').allTextContents();
+      await page.reload();
+      await expect(page.locator('#exam-area .counter')).toHaveText('Question 6 of 40 · 6 answered');
+      await expect(page.locator('legend')).toHaveText(stem);
+      expect(await page.locator('.option').allTextContents()).toEqual(options);
+      await expect(page.locator('.option input').nth(1)).toBeChecked();
+    }
+    if (index < 39) {
+      await page.getByRole('button', {name: 'Next →'}).click();
+      await expect(page.locator('legend')).toBeFocused();
+    }
+  }
+  await page.getByRole('button', {name: 'Submit exam'}).click();
+  await expect(page.locator('.result')).toContainText('not yet');
+  expect(await page.locator('.toast').count()).toBeLessThanOrEqual(4);
+  await expect(page.locator('.toast .xp')).toHaveCount(1);
+  await page.reload();
+  await expect(page.getByRole('button', {name: 'Start a practice exam'})).toBeVisible();
+});
+
+test('resetting progress asks first', async ({page}) => {
+  await page.goto('/#learn/AI-1.1.1');
+  await page.getByRole('button', {name: /Mark as learned/}).click();
+  await expect(page.getByRole('button', {name: 'Learned ✓'})).toBeFocused();
+  await page.goto('/#progress');
+  const reset = page.getByRole('button', {name: 'Reset progress'});
+  await reset.click();
+  await expect(page.locator('#reset-dialog')).toBeVisible();
+  await axe(page);
+  await page.getByRole('button', {name: 'Keep my progress'}).click();
+  await expect(page.locator('#player .stat').first()).toContainText('20XP');
+  await reset.click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#player .stat').first()).toContainText('20XP');
+  await reset.click();
+  await page.getByRole('button', {name: 'Reset everything'}).click();
+  await expect(page.locator('#player .stat').first()).toHaveText('0XP');
+});
+
+test('moving between pages starts at the top, focuses the heading and updates the title', async ({page}) => {
+  await page.goto('/#learn/AI-3.3.1');
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await page.evaluate(() => { location.hash = 'progress'; });
+  await expect(page.getByRole('heading', {level: 1, name: 'Trophies and progress'})).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await expect(page).toHaveTitle(/^Trophies/);
+  await page.evaluate(() => { location.hash = 'learn/AI-1.1.2'; });
+  await expect(page.locator('#lesson h2')).toBeFocused();
+  await expect(page.locator('#lesson h2')).toBeInViewport();
+  await expect(page).toHaveTitle(/^Narrow, general and super AI/);
+});
+
+test('the skip link moves to the content of the current page', async ({page}) => {
+  await page.goto('/#quiz');
+  await page.locator('.skip').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#main')).toBeFocused();
+  await expect(page.locator('#view-quiz')).toBeVisible();
+});
+
+test('Ask and Keywords explain what they need before the PDF is loaded', async ({page}) => {
+  await page.goto('/#ask');
+  await expect(page.locator('#ask-form')).toBeHidden();
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('#ask-result').getByRole('button', {name: 'Choose syllabus PDF'}).click();
+  await chooser;
+  await axe(page);
+  await page.goto('/#glossary');
+  await expect(page.locator('#glossary-area').getByRole('button', {name: 'Choose syllabus PDF'})).toBeVisible();
+  await axe(page);
+});
+
+test('layout: home cards line up, every section is reachable and nothing overflows', async ({page, isMobile}) => {
+  await page.goto('/');
+  await page.waitForFunction(() => document.fonts.status === 'loaded');
+  const tops = await page.locator('.home-grid .card').evaluateAll(nodes => nodes.map(node => Math.round(node.getBoundingClientRect().top)));
+  expect(isMobile ? 1 : new Set(tops.slice(0, 2)).size).toBe(1);
+  for (const link of await page.locator('.tabs a').all()) await expect(link).toBeInViewport({ratio: 1});
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  if (isMobile) expect((await page.locator('main').boundingBox()).y).toBeLessThan(270);
+});
+
 test('loading the official PDF verifies every citation and shows the original page', async ({page}) => {
   await page.goto('/#learn/AI-6.1.5');
   await loadSyllabus(page);

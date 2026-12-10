@@ -20,13 +20,13 @@
       </a>
       <nav aria-label="Sections">
         <ul class="tabs" role="list">
-          <li><a href="#home" data-view="home"><span aria-hidden="true">🏠</span> Base camp</a></li>
-          <li><a href="#learn" data-view="learn"><span aria-hidden="true">📚</span> Learn</a></li>
-          <li><a href="#quiz" data-view="quiz"><span aria-hidden="true">⚡</span> Quiz</a></li>
-          <li><a href="#exam" data-view="exam"><span aria-hidden="true">🎯</span> Practice exam</a></li>
-          <li><a href="#ask" data-view="ask"><span aria-hidden="true">🦉</span> Ask the syllabus</a></li>
-          <li><a href="#glossary" data-view="glossary"><span aria-hidden="true">🔤</span> Keywords</a></li>
-          <li><a href="#progress" data-view="progress"><span aria-hidden="true">🏆</span> Trophies</a></li>
+          <li><a href="#home" data-view="home"><span aria-hidden="true">🏠</span> <span>Base camp</span></a></li>
+          <li><a href="#learn" data-view="learn"><span aria-hidden="true">📚</span> <span>Learn</span></a></li>
+          <li><a href="#quiz" data-view="quiz"><span aria-hidden="true">⚡</span> <span>Quiz</span></a></li>
+          <li><a href="#exam" data-view="exam"><span aria-hidden="true">🎯</span> <span><span class="wide">Practice </span>exam</span></a></li>
+          <li><a href="#ask" data-view="ask"><span aria-hidden="true">🦉</span> <span>Ask<span class="wide"> the syllabus</span></span></a></li>
+          <li><a href="#glossary" data-view="glossary"><span aria-hidden="true">🔤</span> <span>Keywords</span></a></li>
+          <li><a href="#progress" data-view="progress"><span aria-hidden="true">🏆</span> <span>Trophies</span></a></li>
         </ul>
       </nav>
       <section class="player" aria-label="Your stats" id="player"></section>
@@ -35,7 +35,7 @@
     <div class="content">
       <section class="syllabus-bar" aria-labelledby="syllabus-heading">
         <h2 id="syllabus-heading" class="sr-only">Official syllabus</h2>
-        <p id="syllabus-status" role="status"><span aria-hidden="true">📜</span> Lessons, quizzes and the exam work right away. Load your copy of the official PDF to search the syllabus, see the original page for every citation, and earn the Citation checker badge.</p>
+        <p id="syllabus-status" role="status"><span aria-hidden="true">📜</span> <span class="wide">Lessons, quizzes and the exam work right away. </span>Load your copy of the official PDF to search the syllabus<span class="wide">, see the original page for every citation, and earn the Citation checker badge</span>.</p>
         <div class="syllabus-actions">
           <label class="button small" for="syllabus-file">Load syllabus PDF</label>
           <input id="syllabus-file" type="file" accept="application/pdf" class="sr-only">
@@ -134,6 +134,17 @@
       <h2 id="source-title">Syllabus source</h2>
       <div id="source-body"></div>
       <button class="button" value="close">Close</button>
+    </form>
+  </dialog>
+
+  <dialog id="reset-dialog" aria-labelledby="reset-title" aria-describedby="reset-text">
+    <form method="dialog" class="dialog">
+      <h2 id="reset-title">Reset all progress?</h2>
+      <p id="reset-text">This deletes your XP, streak, badges, learned lessons, quiz answers and exam results from this browser. It cannot be undone.</p>
+      <div class="lesson-actions">
+        <button class="button ghost" value="cancel" autofocus>Keep my progress</button>
+        <button class="button danger" value="reset">Reset everything</button>
+      </div>
     </form>
   </dialog>
 </body>

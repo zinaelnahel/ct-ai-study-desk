@@ -5,7 +5,7 @@ import {extractPages} from './src/pdf-text.js';
 import {createIndex} from './src/retrieval.js';
 import {answerQuestion, toSource, validateExplanation} from './src/answer.js';
 import {confusionMetrics, randomMatrix, LOGIC_GATES, trainPerceptron, predict, seededRandom} from './src/trainers.js';
-import {buildExam, score, chapterOf, PASS_MARK, shuffle} from './src/exam.js';
+import {buildExam, score, chapterOf, PASS_MARK, shuffle, shuffleOptions} from './src/exam.js';
 import {XP, DAILY_GOAL, RANKS, emptyProgress, normalizeProgress, award, rankFor, streak, todayXp, chapterStats, badges, stars} from './src/game.js';
 
 const CHAPTER_TITLES = {
@@ -19,7 +19,9 @@ const CHAPTER_TITLES = {
 };
 const CHAPTER_EMOJI = {1: '🤖', 2: '💎', 3: '⚙️', 4: '🧭', 5: '🗂️', 6: '🔬', 7: '🚀'};
 const STORE_KEY = 'ctai-quest-v2';
+const EXAM_KEY = 'ctai-quest-exam-v1';
 const OLD_STORE_KEY = 'ctai-study-desk-v1';
+const ISTQB_URL = 'https://istqb.org/certifications/certified-tester-ai-testing-ct-ai/';
 const SAMPLE_QUESTIONS = ['What is a metamorphic relation?', 'Data drift vs concept drift', 'How does RAG differ from fine-tuning?', 'What is shadow testing?', 'Explain 3.3.1'];
 const state = {syllabus: null, index: null, explainAvailable: false, currentLesson: lessons[0].lo};
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -60,17 +62,20 @@ function saveProgress() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(progress)); } catch { /* private mode: keep in memory */ }
 }
 
+const MAX_TOASTS = 4;
 function toast(icon, text, xp) {
   const node = el('div', {class: 'toast', role: 'status'}, el('span', {'aria-hidden': 'true', text: icon}), el('span', {text}), xp ? el('span', {class: 'xp', text: `+${xp} XP`}) : null);
   $('toasts').append(node);
+  while ($('toasts').children.length > MAX_TOASTS) $('toasts').firstElementChild.remove();
   setTimeout(() => node.remove(), 3200);
 }
 
 // Awards XP once per key, then announces rank-ups and newly earned badges.
-function gain(key, amount, label) {
+// `quiet` skips the XP toast so a caller can announce one total instead.
+function gain(key, amount, label, {quiet = false} = {}) {
   const before = rankFor(progress.xp).level;
   const got = award(progress, key, amount);
-  if (got) toast('✨', label, got);
+  if (got && !quiet) toast('✨', label, got);
   const after = rankFor(progress.xp);
   if (after.level > before) {
     toast(after.emoji, `Level up! You are now a ${after.name}`);
@@ -93,12 +98,12 @@ function checkBadges() {
   }
 }
 
-function recordAnswer(question, choice) {
+function recordAnswer(question, choice, options) {
   const correct = choice === question.answer;
   const previous = progress.answers[question.id];
   progress.answers[question.id] = {correct, everCorrect: Boolean(previous?.everCorrect || correct), at: Date.now()};
   saveProgress();
-  if (correct) gain(`q:${question.id}`, XP.firstCorrect, 'Correct answer');
+  return correct ? gain(`q:${question.id}`, XP.firstCorrect, 'Correct answer', options) : 0;
 }
 
 // ---------- confetti ----------
@@ -139,6 +144,7 @@ function confetti(count = 120) {
 function renderPlayer() {
   const rank = rankFor(progress.xp);
   const days = streak(progress);
+  const earned = badges(progress, allChapters).filter(badge => badge.earned).length;
   fill($('player'), 
     el('div', {class: 'rank'}, el('span', {'aria-hidden': 'true', text: rank.emoji}), `Level ${rank.level} · ${rank.name}`),
     el('p', {class: 'sub', text: rank.next ? `${rank.toNext} XP to ${rank.next.name}` : 'Top rank reached – go book that exam!'}),
@@ -146,11 +152,40 @@ function renderPlayer() {
     el('div', {class: 'statrow'},
       el('div', {class: 'stat'}, el('strong', {text: String(progress.xp)}), 'XP'),
       el('div', {class: 'stat'}, el('strong', {text: `${days}`}), days === 1 ? 'day streak 🔥' : 'days streak 🔥'),
-      el('div', {class: 'stat'}, el('strong', {text: `${badges(progress, allChapters).filter(badge => badge.earned).length}`}), 'badges')));
+      el('div', {class: 'stat stat-badges'}, el('strong', {text: `${earned}`}), earned === 1 ? 'badge' : 'badges')));
 }
 
 // ---------- routing ----------
 const VIEWS = ['home', 'learn', 'ask', 'quiz', 'exam', 'glossary', 'progress'];
+const VIEW_TITLES = {home: 'Base camp', learn: 'Learn', ask: 'Ask the syllabus', quiz: 'Quiz', exam: 'Practice exam', glossary: 'Keywords', progress: 'Trophies'};
+const BASE_TITLE = document.title;
+let shownPage = null;
+
+function focusHeading(heading) {
+  if (!heading) return;
+  heading.setAttribute('tabindex', '-1');
+  heading.focus({preventScroll: true});
+}
+
+// After moving to another page: start at the top and move focus to its heading. Re-rendering the same page
+// (for example after loading the PDF) and the first load leave scroll and focus alone.
+function arrive(view, arg) {
+  const lesson = view === 'learn' ? lessons.find(item => item.lo === state.currentLesson) : null;
+  document.title = view === 'home' ? BASE_TITLE : `${lesson && arg ? lesson.title : VIEW_TITLES[view]} – CT-AI Quest`;
+  const page = lesson ? `learn/${lesson.lo}/${Boolean(arg)}` : view;
+  const moved = shownPage !== null && shownPage !== page;
+  shownPage = page;
+  if (!moved) return;
+  window.scrollTo(0, 0);
+  if (lesson && arg) {
+    // On narrow screens the lesson sits below the outline, so bring it into view.
+    if (window.matchMedia('(max-width: 960px)').matches) $('lesson').scrollIntoView();
+    focusHeading($('lesson').querySelector('h2'));
+  } else {
+    focusHeading($(`view-${view}`).querySelector('h1'));
+  }
+}
+
 function route() {
   const [view, arg] = location.hash.replace('#', '').split('/');
   const current = VIEWS.includes(view) ? view : 'home';
@@ -166,7 +201,8 @@ function route() {
   }
   if (current === 'glossary') renderGlossary();
   if (current === 'progress') renderProgress();
-  if (current === 'ask') renderChips();
+  if (current === 'ask') renderAsk();
+  arrive(current, arg);
 }
 
 function nextLesson() {
@@ -288,7 +324,13 @@ function renderOutline() {
     }
     outline.append(group);
   }
-  outline.querySelector('[aria-current="true"]')?.scrollIntoView({block: 'nearest'});
+  // Scroll only the outline, never the whole page.
+  const active = outline.querySelector('[aria-current="true"]');
+  if (active) {
+    const box = outline.getBoundingClientRect();
+    const item = active.getBoundingClientRect();
+    if (item.top < box.top || item.bottom > box.bottom) outline.scrollTop += item.top - box.top - box.height / 3;
+  }
 }
 
 function confusionTrainer() {
@@ -407,11 +449,12 @@ function renderLearn() {
     lesson.lo === 'AI-3.3.1' ? confusionTrainer() : null,
     lesson.lo === 'AI-3.4.1' ? perceptronTrainer() : null,
     el('div', {class: 'lesson-actions'},
-      el('button', {type: 'button', class: learned ? 'button ghost' : 'button sun', onclick: () => {
+      el('button', {type: 'button', id: 'lesson-toggle', class: learned ? 'button ghost' : 'button sun', onclick: () => {
         progress.learned[lesson.lo] = !learned;
         saveProgress();
         if (!learned) gain(`lesson:${lesson.lo}`, XP.lesson, `Lesson ${lesson.lo} learned`);
         renderLearn();
+        $('lesson-toggle').focus({preventScroll: true}); // the old button was replaced
       }}, learned ? 'Learned ✓' : `Mark as learned (+${XP.lesson} XP)`),
       el('button', {type: 'button', class: 'button ghost', onclick: () => startQuiz(questions.filter(question => question.lo === lesson.lo), lesson.lo)}, `⚡ Practise ${lesson.lo}`),
       index > 0 ? el('a', {class: 'button ghost', href: `#learn/${lessons[index - 1].lo}`}, '← Previous') : null,
@@ -426,6 +469,27 @@ async function checkExplainService() {
   } catch {
     state.explainAvailable = false;
   }
+}
+
+// What "Ask" and "Keywords" show until the PDF is loaded.
+function lockedCard(title, text) {
+  return el('div', {class: 'card locked'},
+    el('h2', {text: `🔒 ${title}`}),
+    el('p', {text}),
+    el('div', {class: 'lesson-actions'},
+      el('button', {type: 'button', class: 'button', onclick: () => $('syllabus-file').click()}, 'Choose syllabus PDF'),
+      el('a', {class: 'link', href: ISTQB_URL, target: '_blank', rel: 'noopener'}, 'Free from ISTQB ↗')));
+}
+
+function renderAsk() {
+  const locked = !state.index;
+  $('ask-form').hidden = locked;
+  if (locked) {
+    fill($('ask-result'), lockedCard('Load the syllabus to ask questions', 'Answers come only from your copy of the official PDF. It is read in your browser and never uploaded.'));
+    return;
+  }
+  if ($('ask-result').querySelector('.locked')) fill($('ask-result'));
+  renderChips();
 }
 
 function renderChips() {
@@ -474,7 +538,7 @@ async function explain(question, passages, target, button) {
 function renderAnswer(question) {
   const target = $('ask-result');
   if (!state.index) {
-    fill(target, el('div', {class: 'card'}, el('p', {text: '📜 Load your official syllabus PDF first (button at the top). It is read in your browser and never uploaded.'})));
+    renderAsk();
     return;
   }
   const result = answerQuestion(state.index, question);
@@ -498,6 +562,13 @@ function renderAnswer(question) {
 }
 
 // ---------- Quiz ----------
+// Next/Previous replace the question, so move keyboard focus to the new one.
+function focusQuestion(area) {
+  const legend = area.querySelector('legend');
+  legend?.setAttribute('tabindex', '-1');
+  legend?.focus();
+}
+
 function questionCard(question, {onAnswer, showFeedback = true, chosen} = {}) {
   const name = `opt-${question.id}`;
   const feedback = el('div', {class: 'feedback', 'aria-live': 'polite'});
@@ -533,7 +604,8 @@ function startQuiz(pool, label) {
     fill(area, el('div', {class: 'card'}, el('p', {class: 'notice', text: '🎉 Nothing to review here – no missed questions in this set. Pick another one!'})));
     return;
   }
-  const order = shuffle(pool, seededRandom(Date.now()));
+  const random = seededRandom(Date.now());
+  const order = shuffle(pool, random).map(question => shuffleOptions(question, random));
   let position = 0;
   let correct = 0;
   let combo = 0;
@@ -555,7 +627,7 @@ function startQuiz(pool, label) {
     }
     const question = order[position];
     const comboBadge = el('span', {class: `combo${combo >= 3 ? ' hot' : ''}`, text: `Combo ×${combo} 🔥`});
-    const next = el('button', {type: 'button', class: 'button', disabled: true, onclick: () => { position++; show(); }}, position === order.length - 1 ? 'Finish' : 'Next question →');
+    const next = el('button', {type: 'button', class: 'button', disabled: true, onclick: () => { position++; show(); focusQuestion(area); }}, position === order.length - 1 ? 'Finish' : 'Next question →');
     fill(area, 
       el('div', {class: 'quizbar'},
         el('span', {class: 'counter', text: `${label} · ${position + 1}/${order.length}`}),
@@ -594,12 +666,37 @@ function setupQuiz() {
 
 // ---------- Practice exam ----------
 let examTimer = null;
-function startExam() {
-  const exam = buildExam(questions);
-  const answers = new Array(exam.length).fill(undefined);
+
+// The running exam is kept in this browser so a reload does not lose it. The seed rebuilds the same questions
+// and option order; `check` detects a question bank that changed in between.
+const examCheck = exam => JSON.stringify(exam.map(question => [question.id, question.options, question.answer]));
+function clearSavedExam() {
+  try { localStorage.removeItem(EXAM_KEY); } catch { /* storage unavailable */ }
+}
+function loadSavedExam() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(EXAM_KEY) ?? 'null');
+    if (!saved) return null;
+    const exam = buildExam(questions, {seed: saved.seed});
+    const valid = saved.check === examCheck(exam) && Number.isFinite(saved.started) && Array.isArray(saved.answers)
+      && saved.answers.length === exam.length && Number.isInteger(saved.position) && saved.position >= 0 && saved.position < exam.length;
+    if (valid) return saved;
+  } catch { /* unreadable: start fresh */ }
+  clearSavedExam();
+  return null;
+}
+
+function startExam(saved = null) {
+  const started = saved?.started ?? Date.now();
+  const seed = saved?.seed ?? started;
+  const exam = buildExam(questions, {seed});
+  const answers = Array.from(exam, (question, index) => (Number.isInteger(saved?.answers[index]) && question.options[saved.answers[index]] !== undefined ? saved.answers[index] : undefined));
   const area = $('exam-area');
-  const started = Date.now();
-  let position = 0;
+  let position = saved?.position ?? 0;
+  const check = examCheck(exam);
+  const save = () => {
+    try { localStorage.setItem(EXAM_KEY, JSON.stringify({seed, started, position, check, answers: answers.map(value => value ?? null)})); } catch { /* private mode: keep in memory */ }
+  };
   $('exam-intro').hidden = true;
   const timer = el('span', {class: 'timer', role: 'timer', 'aria-label': 'Time left'});
   const tick = () => {
@@ -612,14 +709,17 @@ function startExam() {
   const finish = () => {
     clearInterval(examTimer);
     const result = score(exam, answers);
-    exam.forEach((question, index) => { if (answers[index] !== undefined) recordAnswer(question, answers[index]); });
+    clearSavedExam();
+    let earned = 0;
+    exam.forEach((question, index) => { if (answers[index] !== undefined) earned += recordAnswer(question, answers[index], {quiet: true}); });
     progress.exams.push({percent: result.percent, correct: result.correct, total: result.total, passed: result.passed, at: Date.now()});
     saveProgress();
-    gain(`exam:${Date.now()}`, XP.examTaken, 'Practice exam finished');
+    earned += gain(`exam:${Date.now()}`, XP.examTaken, 'Practice exam finished', {quiet: true});
     if (result.passed) {
-      gain(`exam-pass:${Date.now()}`, XP.examPassed, 'Practice exam passed');
+      earned += gain(`exam-pass:${Date.now()}`, XP.examPassed, 'Practice exam passed', {quiet: true});
       confetti(220);
     }
+    toast('🎯', result.passed ? 'Practice exam passed' : 'Practice exam finished', earned);
     $('exam-intro').hidden = false;
     fill(area, 
       el('div', {class: 'card finish'},
@@ -637,22 +737,32 @@ function startExam() {
         el('p', {}, el('strong', {text: 'Correct: '}), question.options[question.answer]),
         el('p', {text: question.why}),
         citationBlock(question.cite))));
+    window.scrollTo(0, 0);
+    focusHeading($('exam-heading'));
   };
+  const go = index => { position = index; show(); focusQuestion(area); };
   const show = () => {
+    save();
     const question = exam[position];
+    const counter = el('span', {class: 'counter'});
+    const count = () => { counter.textContent = `Question ${position + 1} of ${exam.length} · ${answers.filter(value => value !== undefined).length} answered`; };
+    count();
     const grid = el('div', {class: 'exam-grid', role: 'navigation', 'aria-label': 'Questions'},
-      ...exam.map((_, index) => el('button', {type: 'button', class: answers[index] !== undefined ? 'answered' : undefined, 'aria-current': index === position ? 'true' : undefined, 'aria-label': `Question ${index + 1}${answers[index] !== undefined ? ', answered' : ''}`, onclick: () => { position = index; show(); }}, String(index + 1))));
+      ...exam.map((_, index) => el('button', {type: 'button', class: answers[index] !== undefined ? 'answered' : undefined, 'aria-current': index === position ? 'true' : undefined, 'aria-label': `Question ${index + 1}${answers[index] !== undefined ? ', answered' : ''}`, onclick: () => go(index)}, String(index + 1))));
     fill(area, 
-      el('div', {class: 'exam-top'}, el('span', {class: 'counter', text: `Question ${position + 1} of ${exam.length} · ${answers.filter(value => value !== undefined).length} answered`}), timer),
+      el('div', {class: 'exam-top'}, counter, timer),
       grid,
       questionCard(question, {showFeedback: false, chosen: answers[position], onAnswer: choice => {
         answers[position] = choice;
         grid.children[position].classList.add('answered');
+        grid.children[position].setAttribute('aria-label', `Question ${position + 1}, answered`);
+        count();
+        save();
       }}),
       el('div', {class: 'nav-row'},
-        el('button', {type: 'button', class: 'button ghost', disabled: position === 0, onclick: () => { position--; show(); }}, '← Previous'),
+        el('button', {type: 'button', class: 'button ghost', disabled: position === 0, onclick: () => go(position - 1)}, '← Previous'),
         position < exam.length - 1
-          ? el('button', {type: 'button', class: 'button', onclick: () => { position++; show(); }}, 'Next →')
+          ? el('button', {type: 'button', class: 'button', onclick: () => go(position + 1)}, 'Next →')
           : el('button', {type: 'button', class: 'button sun', onclick: finish}, 'Submit exam')));
   };
   show();
@@ -662,7 +772,7 @@ function startExam() {
 function renderGlossary() {
   const area = $('glossary-area');
   if (!state.syllabus) {
-    fill(area, el('div', {class: 'card'}, el('p', {class: 'notice', text: '📜 Load your syllabus PDF to list the chapter keywords and abbreviations.'})));
+    fill(area, lockedCard('Load the syllabus to see keywords', 'The chapter keywords and abbreviations are listed from your copy of the official PDF. It is read in your browser and never uploaded.'));
     return;
   }
   const byChapter = {};
@@ -746,8 +856,21 @@ function start() {
     event.preventDefault();
     renderAnswer($('ask-input').value);
   });
-  $('exam-start').addEventListener('click', startExam);
+  $('exam-start').addEventListener('click', () => {
+    startExam();
+    focusQuestion($('exam-area'));
+  });
+  document.querySelector('.skip').addEventListener('click', event => {
+    event.preventDefault(); // a "#main" hash would be read as a page name
+    $('main').focus();
+  });
+  const resetDialog = $('reset-dialog');
   $('progress-reset').addEventListener('click', () => {
+    resetDialog.returnValue = '';
+    resetDialog.showModal();
+  });
+  resetDialog.addEventListener('close', () => {
+    if (resetDialog.returnValue !== 'reset') return;
     progress = emptyProgress();
     saveProgress();
     renderPlayer();
@@ -757,6 +880,8 @@ function start() {
   setupQuiz();
   window.addEventListener('hashchange', route);
   renderPlayer();
+  const savedExam = loadSavedExam();
+  if (savedExam) startExam(savedExam);
   route();
   checkExplainService();
 }
