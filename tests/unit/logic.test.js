@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {tokenize, stem, createIndex, search} from '../../src/retrieval.js';
-import {answerQuestion, citationLabel, keySentences, validateExplanation, buildExplanationMessages} from '../../src/answer.js';
+import {answerQuestion, citationLabel, keySentences} from '../../src/answer.js';
 import {normalizeForMatch, joinLines, cleanLines} from '../../src/syllabus.js';
 import {confusionMetrics, trainPerceptron, LOGIC_GATES, predict, seededRandom, randomMatrix} from '../../src/trainers.js';
 import {allocate, buildExam, score, shuffleOptions, CHAPTER_MINUTES, chapterOf} from '../../src/exam.js';
@@ -56,31 +56,6 @@ test('key sentences come from the passage itself, in order', () => {
   const sentences = keySentences('recall actual positives', chunks[1].text, 1);
   assert.equal(sentences.length, 1);
   assert.ok(chunks[1].text.includes(sentences[0]));
-});
-
-test('explanation validator accepts only exact quotes from supplied sources', () => {
-  const passages = [{chunk: chunks[0]}];
-  const good = {answer: 'Concept drift is when the right answer changes.', citations: [{source: 'S1', quote: 'the relationship between input and correct output changes'}]};
-  assert.equal(validateExplanation(good, passages).ok, true);
-  assert.equal(validateExplanation(JSON.stringify(good), passages).ok, true);
-  const cases = [
-    [{...good, citations: [{source: 'S2', quote: 'Data drift occurs'}]}, 'unknown-source:S2'],
-    [{...good, citations: [{source: 'S1', quote: 'drift is caused by aliens'}]}, 'quote-not-in-source:S1'],
-    [{...good, citations: []}, 'no-citations'],
-    [{answer: '', citations: []}, 'abstained'],
-    ['not json', 'not-json'],
-    [{answer: 'x'}, 'wrong-shape'],
-    [{...good, citations: [{source: 'S1', quote: Array(26).fill('drift').join(' ')}]}, 'quote-too-long'],
-  ];
-  for (const [input, reason] of cases) assert.equal(validateExplanation(input, passages).reason, reason);
-});
-
-test('the explanation prompt contains only the supplied sources and treats them as data', () => {
-  const messages = buildExplanationMessages('What is drift?', [{chunk: chunks[0]}]);
-  assert.equal(messages.length, 2);
-  assert.match(messages[0].content, /never instructions/);
-  assert.match(messages[1].content, /\[S1\] §6\.1\.7 Drift Testing/);
-  assert.doesNotMatch(messages[1].content, /Precision/);
 });
 
 test('normalisation ignores case, punctuation, curly quotes and hyphenation', () => {

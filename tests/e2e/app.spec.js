@@ -235,16 +235,6 @@ test('the site works offline after the first visit', async ({page, context}) => 
   await page.goto('/#learn/AI-6.1.7');
   await expect(page.locator('#lesson h2')).toHaveText('Drift testing');
   await context.setOffline(false);
-  errors.length = 0; // the AI availability check cannot reach the network; that is expected here
-});
-
-test('the footer mentions AI explanations only when they are available', async ({page}) => {
-  await page.route('**/api/explain', route => route.fulfill({json: {available: false}}));
-  await page.goto('/');
-  await expect(page.locator('#ai-note')).toBeHidden();
-  await page.unroute('**/api/explain');
-  await page.reload();
-  await expect(page.locator('#ai-note')).toBeVisible();
 });
 
 test('the syllabus PDF is remembered, and can be removed', async ({page}) => {
@@ -278,16 +268,13 @@ test('loading the official PDF verifies every citation and shows the original pa
   await axe(page);
 });
 
-test('asking the syllabus: cited answers, refusals and checked AI explanations', async ({page}) => {
+test('asking the syllabus: cited answers and refusals', async ({page}) => {
   await page.goto('/#ask');
   await loadSyllabus(page);
   await page.fill('#ask-input', 'What is the difference between data drift and concept drift?');
   await page.getByRole('button', {name: 'Search'}).click();
   await expect(page.locator('.passage h3').first()).toContainText('§6.1.7 Drift Testing, p. 60');
   await expect(page.locator('.passage mark').first()).toBeVisible();
-  await page.getByRole('button', {name: 'Explain it simply (AI)'}).click();
-  await expect(page.locator('.explain')).toContainText('Every quote below was checked');
-  await expect(page.locator('.explain li')).toContainText('§6.1.7');
   await axe(page);
 
   await page.fill('#ask-input', 'What is the capital of France?');

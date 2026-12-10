@@ -299,9 +299,6 @@ ul.glossary a { font-weight: 700; }
 #ask-result { margin-top: 1rem; }
 .passage h3 { margin: 0 0 .3rem; font-size: 1.05rem; color: var(--brand-2); }
 .passage mark { background: #fef08a; color: inherit; padding: 0 .1rem; border-radius: 3px; }
-.explain { border-color: #c4b5fd; background: linear-gradient(135deg, #faf5ff, #fff); }
-.explain h2 { display: flex; align-items: center; gap: .5rem; }
-.explain h2 img { width: 40px; }
 
 /* ---------- trophies ---------- */
 .medals { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .8rem; }
