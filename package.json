@@ -1,0 +1,28 @@
+{
+  "name": "ct-ai-study-desk",
+  "version": "1.0.0",
+  "description": "Study companion for the ISTQB CT-AI v2.0 syllabus: lessons, cited quizzes, practice exam and a syllabus RAG that always cites section and page.",
+  "scripts": {
+    "build": "node scripts/build.js",
+    "fetch-syllabus": "node scripts/fetch-syllabus.js",
+    "check-citations": "node scripts/check-content.js",
+    "test": "node --test tests/unit/*.test.js",
+    "test:syllabus": "node --test tests/syllabus/*.test.js",
+    "test:e2e": "npm run build && playwright test"
+  },
+  "keywords": [],
+  "author": "Zina El Nahel",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "pdfjs-dist": "^4.10.38"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.2"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

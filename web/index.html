@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CT-AI Study Desk – learn the ISTQB AI Testing syllabus v2.0</title>
+  <meta name="description" content="Free study companion for the ISTQB Certified Tester AI Testing (CT-AI) v2.0 syllabus: plain-language lessons, cited quizzes, a practice exam and a syllabus search that always cites section and page.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true">AI</span>
+      <div>
+        <p class="name">CT-AI Study Desk</p>
+        <p class="tag">ISTQB Certified Tester AI Testing · syllabus v2.0</p>
+      </div>
+    </div>
+    <nav aria-label="Sections">
+      <ul class="tabs" role="list">
+        <li><a href="#learn" data-view="learn">Learn</a></li>
+        <li><a href="#ask" data-view="ask">Ask the syllabus</a></li>
+        <li><a href="#quiz" data-view="quiz">Quiz</a></li>
+        <li><a href="#exam" data-view="exam">Practice exam</a></li>
+        <li><a href="#glossary" data-view="glossary">Keywords</a></li>
+        <li><a href="#progress" data-view="progress">Progress</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <section class="syllabus-bar" aria-labelledby="syllabus-heading">
+    <div>
+      <h2 id="syllabus-heading" class="sr-only">Official syllabus</h2>
+      <p id="syllabus-status" role="status">Lessons and quizzes work right away. To search the syllabus and see the original text of every citation, load your copy of the official PDF.</p>
+    </div>
+    <div class="syllabus-actions">
+      <label class="button" for="syllabus-file">Load syllabus PDF</label>
+      <input id="syllabus-file" type="file" accept="application/pdf" class="sr-only">
+      <a class="link" href="https://istqb.org/certifications/certified-tester-ai-testing-ct-ai/" target="_blank" rel="noopener">Download it free from ISTQB ↗</a>
+    </div>
+  </section>
+
+  <main id="main" tabindex="-1">
+    <section id="view-learn" class="view" aria-labelledby="learn-heading">
+      <h1 id="learn-heading">Learn</h1>
+      <p class="lead">One short lesson for each of the 43 examinable learning objectives, in plain language. Every lesson ends with a citation to the syllabus section and page.</p>
+      <div class="learn">
+        <nav class="outline" aria-label="Learning objectives" id="outline"></nav>
+        <article id="lesson" class="lesson" aria-live="polite"></article>
+      </div>
+    </section>
+
+    <section id="view-ask" class="view" aria-labelledby="ask-heading" hidden>
+      <h1 id="ask-heading">Ask the syllabus</h1>
+      <p class="lead">Answers come only from the syllabus text and always show section and page. If the syllabus doesn't cover your question, you are told so.</p>
+      <form id="ask-form" class="ask">
+        <label for="ask-input">Your question</label>
+        <div class="row">
+          <input id="ask-input" name="q" type="search" maxlength="400" placeholder="e.g. What is the difference between data drift and concept drift?" autocomplete="off">
+          <button type="submit" class="button">Search</button>
+        </div>
+      </form>
+      <div id="ask-result" aria-live="polite"></div>
+    </section>
+
+    <section id="view-quiz" class="view" aria-labelledby="quiz-heading" hidden>
+      <h1 id="quiz-heading">Quiz</h1>
+      <p class="lead">Pick a chapter. Each answer is explained and linked to the syllabus.</p>
+      <div class="filters">
+        <label for="quiz-chapter">Chapter</label>
+        <select id="quiz-chapter"></select>
+        <label class="check"><input type="checkbox" id="quiz-missed"> Only questions I got wrong</label>
+        <button type="button" class="button" id="quiz-start">Start</button>
+      </div>
+      <div id="quiz-area" aria-live="polite"></div>
+    </section>
+
+    <section id="view-exam" class="view" aria-labelledby="exam-heading" hidden>
+      <h1 id="exam-heading">Practice exam</h1>
+      <p class="lead">40 questions spread across chapters in proportion to the syllabus teaching time, with results at the end. The real exam also has 40 questions (44 points, pass mark 29) and lasts 60 minutes. This is practice only: for the official sample exam, see istqb.org.</p>
+      <button type="button" class="button" id="exam-start">Start a practice exam</button>
+      <div id="exam-area"></div>
+    </section>
+
+    <section id="view-glossary" class="view" aria-labelledby="glossary-heading" hidden>
+      <h1 id="glossary-heading">Keywords and abbreviations</h1>
+      <p class="lead">The keywords each chapter expects you to know, and the syllabus abbreviations. Read from your syllabus PDF.</p>
+      <div id="glossary-area"></div>
+    </section>
+
+    <section id="view-progress" class="view" aria-labelledby="progress-heading" hidden>
+      <h1 id="progress-heading">Your progress</h1>
+      <p class="lead">Saved only in this browser.</p>
+      <div id="progress-area"></div>
+      <button type="button" class="button ghost" id="progress-reset">Reset progress</button>
+    </section>
+  </main>
+
+  <dialog id="source-dialog" aria-labelledby="source-title">
+    <form method="dialog" class="dialog">
+      <h2 id="source-title">Syllabus source</h2>
+      <div id="source-body"></div>
+      <button class="button" value="close">Close</button>
+    </form>
+  </dialog>
+
+  <footer class="foot">
+    <p>Independent study aid, not affiliated with or endorsed by ISTQB®. The lessons and questions are original. Citations refer to the <cite>ISTQB® Certified Tester AI Testing (CT-AI) Syllabus v2.0</cite> (2026), © International Software Testing Qualifications Board, which is the source and copyright owner. Short quotations are used with acknowledgement. The syllabus is not hosted here: your PDF is read in your browser and never uploaded.</p>
+    <p>Optional AI explanations send only the question and the few matching passages to OpenAI, and are shown only if every quote checks out. <a href="https://github.com/zinaelnahel/ct-ai-study-desk">Source code and tests</a>.</p>
+  </footer>
+</body>
+</html>

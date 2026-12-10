@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.syllabus/
+*.pdf
+test-results/
+playwright-report/
+.vercel
+.env*
