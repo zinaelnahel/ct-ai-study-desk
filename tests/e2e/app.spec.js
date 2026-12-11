@@ -287,6 +287,13 @@ test('starting a quiz brings the first question into view', async ({page, isMobi
   await expect(page.locator('#quiz-area .option').first()).toBeInViewport({ratio: 1});
 });
 
+test('the exam page says what is needed before booking', async ({page}) => {
+  await page.goto('/#exam');
+  await expect(page.locator('#exam-intro')).toContainText('Foundation Level (CTFL)');
+  await expect(page.locator('#exam-intro')).toContainText('v2.0');
+  await axe(page);
+});
+
 test('damaged saved data does not break the app', async ({page}) => {
   await page.addInitScript(() => {
     if (sessionStorage.seen) return;
